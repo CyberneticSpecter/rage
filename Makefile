@@ -1,4 +1,4 @@
-.PHONY: help setup sync test lint format format-check typecheck check all build publish publish-test clean
+.PHONY: help setup sync test test-wheel lint format format-check typecheck check all build publish publish-test clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -9,8 +9,13 @@ setup: sync ## Create .venv, install dev deps, install pre-commit hooks
 sync: ## Sync .venv from uv.lock (create it if missing)
 	uv sync
 
-test: ## Run pytest with coverage
+test: ## Run pytest with coverage (project .venv, editable install)
 	uv run pytest
+
+test-wheel: build ## Test the built wheel in a clean, separate venv (.venv-test)
+	uv venv --clear .venv-test
+	uv pip install --python .venv-test/bin/python dist/*.whl pytest
+	.venv-test/bin/python -m pytest -q -o addopts='' tests/
 
 lint: ## Ruff lint (no fixes)
 	uv run ruff check .
@@ -40,5 +45,5 @@ publish-test: build ## Upload dist/ to TestPyPI (UV_PUBLISH_TOKEN)
 	uv publish --publish-url https://test.pypi.org/legacy/
 
 clean: ## Remove build artifacts and caches
-	rm -rf dist build .pytest_cache .ruff_cache .mypy_cache htmlcov .coverage
+	rm -rf dist build .venv-test .pytest_cache .ruff_cache .mypy_cache htmlcov .coverage
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +
