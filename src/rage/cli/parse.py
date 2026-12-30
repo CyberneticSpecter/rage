@@ -1,14 +1,19 @@
 """Batch PDF-to-Markdown parsing via myna-ocr."""
 
+from __future__ import annotations
+
 import glob
 import multiprocessing as mp
 import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import typer
-from myna_ocr import Converter
 from tqdm import tqdm
+
+if TYPE_CHECKING:
+    from myna_ocr import Converter
 
 from rage.cli.common import get_mirror_parse_file, rag_guard
 from rage.config import config
@@ -20,6 +25,8 @@ _conv: Converter | None = None
 
 
 def _init_worker(model_dir: str, threads: int) -> None:
+    from myna_ocr import Converter  # only workers ever need it
+
     global _conv
     _conv = Converter(model_dir, threads=threads)
 
@@ -87,7 +94,8 @@ def parse(patterns: list[str]) -> None:
         patterns: glob patterns rooted in sources/ defining
 
     Raises:
-        ValueError: if working directory is not registered as a RAG directory (missing `.rag` file).
+        ValueError: if working directory is not registered as a RAG directory
+            (missing `.rag` file).
         ValueError: if `pattern` is not rooted in `sources/`.
         typer.Exit: with code 1 if any matched file failed to parse.
 
@@ -116,11 +124,15 @@ def parse(patterns: list[str]) -> None:
                 # We will parse that pdf variant, we can skip this file.
                 continue
             if is_pdf:
-                if (not config.overwrite_parses) and get_mirror_parse_file(file).is_file():
+                if (not config.overwrite_parses) and get_mirror_parse_file(
+                    file
+                ).is_file():
                     # already parsed
                     continue
                 pdf_files.append(file)
 
+    # Overlapping patterns can match the same file twice; parse it once.
+    pdf_files = list(dict.fromkeys(pdf_files))
     if not pdf_files:
         typer.echo("No pattern matching files found to parse.")
         return

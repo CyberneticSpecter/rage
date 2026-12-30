@@ -31,22 +31,22 @@ def test_init_worker_passes_initargs(monkeypatch):
             seen["model_dir"] = model_dir
             seen["threads"] = threads
 
-    monkeypatch.setattr(parse_mod, "Converter", FakeConverter)
+    monkeypatch.setattr("myna_ocr.Converter", FakeConverter)
     parse_mod._init_worker("/models", 2)
     assert seen == {"model_dir": "/models", "threads": 2}
 
 
 def test_parse_rejects_pattern_outside_sources(_rag_dir):
     with pytest.raises(ValueError, match="must begin with"):
-        parse_mod.parse("*.pdf")
+        parse_mod.parse(["*.pdf"])
     with pytest.raises(ValueError, match="must begin with"):
-        parse_mod.parse("sources/../*.pdf")
+        parse_mod.parse(["sources/../*.pdf"])
     with pytest.raises(ValueError, match="must begin with"):
-        parse_mod.parse("other/*.pdf")
+        parse_mod.parse(["other/*.pdf"])
     with pytest.raises(ValueError, match="must begin with"):
-        parse_mod.parse("/tmp/sources/*.pdf")
+        parse_mod.parse(["/tmp/sources/*.pdf"])
     with pytest.raises(ValueError, match="must begin with"):
-        parse_mod.parse("sources/sub/../*.pdf")
+        parse_mod.parse(["sources/sub/../*.pdf"])
 
 
 def test_parse_collects_recursive_pdfs(_rag_dir, monkeypatch):
@@ -55,7 +55,7 @@ def test_parse_collects_recursive_pdfs(_rag_dir, monkeypatch):
     Path("sources/b.pdf").touch()
     Path("sources/c.txt").touch()
     calls = _capture(monkeypatch)
-    parse_mod.parse("sources/**/*.pdf")
+    parse_mod.parse(["sources/**/*.pdf"])
     assert sorted(calls[0]) == ["sources/b.pdf", "sources/sub/a.pdf"]
 
 
@@ -65,7 +65,7 @@ def test_parse_skips_symlink_resolving_outside_sources(_rag_dir, monkeypatch, tm
     Path("sources/real.pdf").touch()
     Path("sources/escape.pdf").symlink_to(outside)
     calls = _capture(monkeypatch)
-    parse_mod.parse("sources/*.pdf")
+    parse_mod.parse(["sources/*.pdf"])
     assert calls[0] == ["sources/real.pdf"]
 
 
@@ -74,7 +74,7 @@ def test_parse_skips_already_parsed(_rag_dir, monkeypatch):
     Path("parses").mkdir()
     Path("parses/a.md").touch()
     calls = _capture(monkeypatch)
-    parse_mod.parse("sources/*.pdf")
+    parse_mod.parse(["sources/*.pdf"])
     assert calls == []
 
 
@@ -113,5 +113,5 @@ def test_parse_exits_nonzero_on_failures(_rag_dir, monkeypatch):
     Path("sources/a.pdf").touch()
     _capture(monkeypatch, result=["sources/a.pdf: boom"])
     with pytest.raises(typer.Exit) as excinfo:
-        parse_mod.parse("sources/*.pdf")
+        parse_mod.parse(["sources/*.pdf"])
     assert excinfo.value.exit_code == 1

@@ -41,6 +41,20 @@ def test_parse_subcommand_dispatches(_rag_dir, monkeypatch):
     assert calls == [["sources/a.pdf"]]
 
 
+def test_parse_subcommand_accepts_multiple_patterns(_rag_dir, monkeypatch):
+    Path("sources/philosophy").mkdir()
+    Path("sources/science").mkdir()
+    Path("sources/philosophy/a.pdf").touch()
+    Path("sources/science/b.pdf").touch()
+    calls: list[list[str]] = []
+    monkeypatch.setattr(
+        parse_mod, "_pdfs2mds", lambda files: calls.append(list(files)) or []
+    )
+    result = runner.invoke(app, ["parse", "sources/philosophy/*", "sources/science/*"])
+    assert result.exit_code == 0, result.output
+    assert sorted(calls[0]) == ["sources/philosophy/a.pdf", "sources/science/b.pdf"]
+
+
 def test_parse_subcommand_exits_1_on_failures(_rag_dir, monkeypatch):
     Path("sources/a.pdf").touch()
     monkeypatch.setattr(parse_mod, "_pdfs2mds", lambda _files: ["sources/a.pdf: boom"])
