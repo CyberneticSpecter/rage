@@ -1,0 +1,101 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rage"
+dynamic = ["version"]
+description = "TODO: one-line description of rage."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Cybernetic Specter" }]
+keywords = []
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/CyberneticSpecter/rage"
+Repository = "https://github.com/CyberneticSpecter/rage"
+Issues = "https://github.com/CyberneticSpecter/rage/issues"
+
+# Single source of truth for the version: src/rage/__init__.py
+[tool.hatch.version]
+path = "src/rage/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rage"]
+
+# Dev tools live in a dependency group, not in the published package.
+# `uv sync` / `uv run` install this group by default.
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-cov>=5",
+    "ruff>=0.6",
+    "pyright>=1.1",
+    "build>=1.2",
+    "pre-commit>=4",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+src = ["src"]
+
+[tool.ruff.lint]
+select = [
+    "E",      # pycodestyle errors
+    "F",      # pyflakes
+    "I",      # isort
+    "UP",     # pyupgrade
+    "B",      # flake8-bugbear
+    "SIM",    # flake8-simplify
+    "ARG",    # flake8-unused-arguments
+    "D",      # pydocstyle
+    "RUF",    # ruff-specific
+]
+ignore = [
+    "D203",   # conflicts with D211
+    "D213",   # conflicts with D212
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D"]  # docstrings not required in tests
+
+[tool.ruff.format]
+quote-style = "double"
+line-ending = "auto"
+
+[tool.pyright]
+include = ["src", "tests"]
+exclude = [".venv", "dist"]
+typeCheckingMode = "strict"
+pythonVersion = "3.11"
+reportMissingTypeStubs = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = [
+    "-q",
+    "--strict-markers",
+    "--strict-config",
+    "--cov=rage",
+    "--cov-report=term-missing",
+    "--cov-fail-under=100",
+]
+
+[tool.coverage.run]
+source = ["src/rage"]
+branch = true
