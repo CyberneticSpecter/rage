@@ -76,10 +76,18 @@ def _pdfs2mds(files: list[str]) -> list[str]:
     return failed
 
 
-def parse(pattern: str) -> None:
-    """Parse PDFs matched by `pattern` (a glob rooted in `sources/`).
+def parse(patterns: list[str]) -> None:
+    """Parse PDFs matched by `patterns` (globs rooted in `sources/`).
+
+    Example:
+    * single pattern: `rag parse sources/*`
+    * multi pattern: `rag parse sources/philosophy/* sources/science/*`
+
+    Args:
+        patterns: glob patterns rooted in sources/ defining
 
     Raises:
+        ValueError: if working directory is not registered as a RAG directory (missing `.rag` file).
         ValueError: if `pattern` is not rooted in `sources/`.
         typer.Exit: with code 1 if any matched file failed to parse.
 
@@ -89,30 +97,32 @@ def parse(pattern: str) -> None:
     # Globbing relative to the source root means matches are confined to
     # `sources/` by construction; only a symlink pointing out can escape.
     pdf_files: list[str] = []
-    for rel in glob.iglob(
-        _relative_pattern(pattern), root_dir=source_root, recursive=True
-    ):
-        file = str(Path(SOURCE_DIR) / rel)
-        if not Path(file).is_file() or not Path(file).resolve().is_relative_to(
-            source_root
+    for pattern in patterns:
+        for rel in glob.iglob(
+            _relative_pattern(pattern), root_dir=source_root, recursive=True
         ):
-            continue
-        is_pdf = file.lower().endswith(_PDF_EXTENSION)
-        if (
-            (not config.overwrite_parses)
-            and not is_pdf
-            and Path(file).with_suffix(_PDF_EXTENSION).is_file()
-        ):
-            # means this file is already converted as pdf and a pdf variant exist
-            # We will parse that pdf variant, we can skip this file.
-            continue
-        if is_pdf:
-            if (not config.overwrite_parses) and get_mirror_parse_file(file).is_file():
-                # already parsed
+            file = str(Path(SOURCE_DIR) / rel)
+            if not Path(file).is_file() or not Path(file).resolve().is_relative_to(
+                source_root
+            ):
                 continue
-            pdf_files.append(file)
+            is_pdf = file.lower().endswith(_PDF_EXTENSION)
+            if (
+                (not config.overwrite_parses)
+                and not is_pdf
+                and Path(file).with_suffix(_PDF_EXTENSION).is_file()
+            ):
+                # means this file is already converted as pdf and a pdf variant exist
+                # We will parse that pdf variant, we can skip this file.
+                continue
+            if is_pdf:
+                if (not config.overwrite_parses) and get_mirror_parse_file(file).is_file():
+                    # already parsed
+                    continue
+                pdf_files.append(file)
 
     if not pdf_files:
+        typer.echo("No pattern matching files found to parse.")
         return
 
     fails = _pdfs2mds(pdf_files)

@@ -1,0 +1,48 @@
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+import rage.cli.parse as parse_mod
+from rage.cli.rag import app
+
+runner = CliRunner()
+
+
+@pytest.fixture
+def _rag_dir(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path(".rag").touch()
+    Path("sources").mkdir()
+    monkeypatch.setattr(parse_mod, "rag_guard", lambda: None)
+    return tmp_path
+
+
+def test_rag_help_lists_parse():
+    result = runner.invoke(app, ["--help"])
+    assert result.exit_code == 0
+    assert "parse" in result.output
+
+
+def test_parse_help_shows_pattern_argument():
+    result = runner.invoke(app, ["parse", "--help"])
+    assert result.exit_code == 0
+    assert "pattern" in result.output
+
+
+def test_parse_subcommand_dispatches(_rag_dir, monkeypatch):
+    Path("sources/a.pdf").touch()
+    calls: list[list[str]] = []
+    monkeypatch.setattr(
+        parse_mod, "_pdfs2mds", lambda files: calls.append(list(files)) or []
+    )
+    result = runner.invoke(app, ["parse", "sources/*.pdf"])
+    assert result.exit_code == 0, result.output
+    assert calls == [["sources/a.pdf"]]
+
+
+def test_parse_subcommand_exits_1_on_failures(_rag_dir, monkeypatch):
+    Path("sources/a.pdf").touch()
+    monkeypatch.setattr(parse_mod, "_pdfs2mds", lambda _files: ["sources/a.pdf: boom"])
+    result = runner.invoke(app, ["parse", "sources/*.pdf"])
+    assert result.exit_code == 1

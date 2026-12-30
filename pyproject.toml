@@ -33,6 +33,9 @@ dependencies = [
     "filetype>=1.2.0",
 ]
 
+[project.scripts]
+rag = "rage.cli.rag:main"
+
 [project.urls]
 Homepage = "https://github.com/CyberneticSpecter/rage"
 Repository = "https://github.com/CyberneticSpecter/rage"
