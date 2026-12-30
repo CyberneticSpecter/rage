@@ -225,3 +225,9 @@ __marimo__/
 # Pi
 .pi
 .venv-test/
+
+# model
+.model/
+
+# scrarch workspace
+.scratch/
