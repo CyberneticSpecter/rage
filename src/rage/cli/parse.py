@@ -217,3 +217,40 @@ def parse(patterns: list[str]) -> None:
         error_flag = True
     if error_flag:
         raise typer.Exit(code=1)
+
+
+def parse_status(patterns: list[str]) -> None:
+    """Check status of parsing of files matched by `patterns` (globs rooted in `sources/`).
+
+    Glob semantics are `zg`'s (ripgrep/globset): braces `{a,b}`, `**`,
+    and `!`-prefixed negations with last-match-wins precedence. A slash-less
+    glob such as `sources/*.pdf` matches a basename at any depth.
+
+    Example:
+    * single pattern: `rag parse-status "sources/*"`
+    * multi pattern: `rag parse-status "sources/philosophy/*" "sources/science/*"`
+    * braces: `rag parse-status "sources/{philosophy,science}/*"`
+    * negation: `rag parse-status "sources/**" "!sources/history/**"`
+
+    Args:
+        patterns: glob patterns of the form "sources/<pattern>" (optionally
+                  prefixed with `!` to negate). Only files inside sources/
+                  will be considered.
+
+    Raises:
+        ValueError: if working directory is not registered as a RAG directory
+            (missing `.rag` file).
+        ValueError: if `pattern` is not rooted in `sources/`.
+        RuntimeError: if `zg` is missing from PATH or `zg --rg --files` fails.
+
+    """
+    rag_guard()
+    matched = _collect(patterns)
+    if not matched:
+        typer.echo("No pattern matching files found to parse.")
+        return
+    unmirrored_files = [file for file in matched if not Path(get_mirror_parse_file(file)).is_file()]
+    if unmirrored_files:
+        typer.echo(f"Followed {len(unmirrored_files)}/{len(matched)} matching files are still unparsed: {unmirrored_files}.")
+    else:
+        typer.echo("All matching files are parsed.")

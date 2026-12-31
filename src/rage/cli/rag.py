@@ -2,7 +2,8 @@
 
 import typer
 
-from rage.cli.parse import parse
+from rage.cli.parse import parse, parse_status
+from rage.cli.index import index, index_status
 
 app = typer.Typer(help="RAG directory tools.")
 
@@ -20,7 +21,10 @@ def _callback() -> None:
 # search mode hybrid, vector, fts, fff
 # read-page (line spec)
 # screenshot-page
-app.command()(parse)
+app.command("parse")(parse)
+app.command("parse-status")(parse_status)
+app.command("index")(index)
+app.command("index-status")(index_status)
 
 
 def main() -> None:
