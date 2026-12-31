@@ -4,6 +4,12 @@ import typer
 
 from rage.cli.guard import rag_guard
 from rage.cli.index import index, index_status
+from rage.cli.metadata import (
+    get_retrieval_metadata,
+    inject_url_source,
+    read_page,
+    screenshot_page,
+)
 from rage.cli.parse import parse, parse_status
 from rage.cli.search import search
 
@@ -21,8 +27,10 @@ def _callback() -> None:
 # index-status
 # parse-status
 # search mode hybrid, vector, fts, fff
-# read-page (line spec)
-# screenshot-page
+app.command("inject-url")(inject_url_source)
+app.command("retrieval-metadata")(get_retrieval_metadata)
+app.command("read-page")(read_page)
+app.command("screenshot-page")(screenshot_page)
 app.command("parse")(parse)
 app.command("parse-status")(parse_status)
 app.command("index")(index)
