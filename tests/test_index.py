@@ -1,0 +1,99 @@
+import subprocess
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+import rage.cli.index as index_mod
+from rage.cli.rag import app
+
+runner = CliRunner()
+
+
+@pytest.fixture
+def _rag_dir(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path(".rag").touch()
+    monkeypatch.setattr(index_mod, "rag_guard", lambda: None)
+    return tmp_path
+
+
+def _fake_run(monkeypatch, *, returncode=0, stdout="", stderr=""):
+    calls = {}
+
+    def fake_run(cmd, **kwargs):
+        calls["cmd"] = cmd
+        calls["kwargs"] = kwargs
+        return subprocess.CompletedProcess(cmd, returncode, stdout, stderr)
+
+    monkeypatch.setattr(index_mod.shutil, "which", lambda _name: "/usr/bin/zg")
+    monkeypatch.setattr(index_mod.subprocess, "run", fake_run)
+    return calls
+
+
+def test_index_no_parses_dir(_rag_dir, monkeypatch):
+    calls = _fake_run(monkeypatch)
+    result = runner.invoke(app, ["index"])
+    assert result.exit_code == 0
+    assert "No parsed files exist to index." in result.output
+    assert calls == {}
+
+
+def test_index_prunes_stale_and_indexes(_rag_dir, monkeypatch):
+    Path("sources/sub").mkdir(parents=True)
+    Path("sources/sub/a.pdf").touch()
+    Path("parses/sub").mkdir(parents=True)
+    Path("parses/sub/a.md").write_text("kept")
+    Path("parses/stale.md").write_text("stale")
+    Path("parses/notes.txt").write_text("not a mirror")
+    Path("parses/.zvec-grep").mkdir()
+    Path("parses/.zvec-grep/index").touch()
+
+    calls = _fake_run(monkeypatch, stdout="indexed\n")
+    result = runner.invoke(app, ["index"])
+    assert result.exit_code == 0, result.output
+    assert calls["cmd"] == ["zg", "--index", "parses/"]
+    assert "indexed" in result.output
+    assert "Removed stale parsed file: parses/stale.md" in result.output
+    assert not Path("parses/stale.md").exists()
+    assert Path("parses/sub/a.md").exists()
+    assert Path("parses/notes.txt").exists()
+    assert Path("parses/.zvec-grep/index").exists()
+
+
+def test_index_forwards_stderr_and_propagates_failure(_rag_dir, monkeypatch):
+    Path("parses").mkdir()
+    _fake_run(monkeypatch, returncode=2, stdout="out\n", stderr="boom\n")
+    result = runner.invoke(app, ["index"])
+    assert result.exit_code == 2
+    assert "out" in result.output
+
+
+def test_index_missing_zg(_rag_dir, monkeypatch):
+    Path("parses").mkdir()
+    monkeypatch.setattr(index_mod.shutil, "which", lambda _name: None)
+    result = runner.invoke(app, ["index"])
+    assert result.exit_code != 0
+    assert isinstance(result.exception, RuntimeError)
+    assert "zg not found" in str(result.exception)
+
+
+def test_index_status_ready(_rag_dir, monkeypatch):
+    calls = _fake_run(monkeypatch, stdout="  Coverage    100%\n")
+    result = runner.invoke(app, ["index-status"])
+    assert result.exit_code == 0, result.output
+    assert calls["cmd"] == ["zg", "--status", "parses/", "--check-ready"]
+    assert "100%" in result.output
+
+
+def test_index_status_not_ready_exits_nonzero(_rag_dir, monkeypatch):
+    _fake_run(monkeypatch, returncode=1, stderr="Error: workspace index is not ready\n")
+    result = runner.invoke(app, ["index-status"])
+    assert result.exit_code == 1
+
+
+def test_index_status_missing_zg(_rag_dir, monkeypatch):
+    monkeypatch.setattr(index_mod.shutil, "which", lambda _name: None)
+    result = runner.invoke(app, ["index-status"])
+    assert result.exit_code != 0
+    assert isinstance(result.exception, RuntimeError)

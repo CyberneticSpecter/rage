@@ -396,7 +396,7 @@ def test_convert_html_shows_progress(tmp_path, monkeypatch):
         ["sources/page.html"], {"sources/page.html": FileDecision.HTML}
     )
     assert result.converts == [("conversions/page.pdf", "sources/page.html")]
-    assert fake.calls == [{"desc": "HTML converting "}]
+    assert fake.calls == [{"desc": "HTML converting ", "disable": False}]
 
 
 def test_parse_exits_nonzero_on_failures(_rag_dir, monkeypatch):
