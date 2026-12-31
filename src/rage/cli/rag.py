@@ -11,7 +11,6 @@ from rage.cli.metadata import (
     screenshot_page,
 )
 from rage.cli.parse import parse, parse_status
-from rage.cli.search import search
 
 app = typer.Typer(help="RAG directory tools.")
 
@@ -20,13 +19,6 @@ app = typer.Typer(help="RAG directory tools.")
 def _callback() -> None:
     """RAG directory tools."""  # forces multi-command mode (no single-command collapse)
 
-
-# To add
-# is_rag
-# index
-# index-status
-# parse-status
-# search mode hybrid, vector, fts, fff
 app.command("inject-url")(inject_url_source)
 app.command("retrieval-metadata")(get_retrieval_metadata)
 app.command("read-page")(read_page)
@@ -35,7 +27,6 @@ app.command("parse")(parse)
 app.command("parse-status")(parse_status)
 app.command("index")(index)
 app.command("index-status")(index_status)
-app.command("search")(search)
 
 
 def main() -> None:
