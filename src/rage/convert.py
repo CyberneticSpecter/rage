@@ -6,13 +6,13 @@ Each backend takes an input file and an output path (already mirrored under
 
 from __future__ import annotations
 
-import multiprocessing as mp
 import os
 import shutil
 import subprocess
-from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from typing import NamedTuple
+
+from tqdm import tqdm
 
 from rage.config import config
 from rage.file_classify import FileDecision, file_classify
@@ -67,7 +67,9 @@ def office_batch_to_pdf(jobs: list[tuple[str, str]]) -> list[str]:
             (input_file, output_file)
         )
     failed: list[str] = []
-    for outdir, group in by_outdir.items():
+    for outdir, group in tqdm(
+        by_outdir.items(), desc="Office converting ", disable=not by_outdir
+    ):
         Path(outdir).mkdir(parents=True, exist_ok=True)
         try:
             _office_one([job[0] for job in group], outdir)
@@ -87,17 +89,19 @@ def _epub_one(job: tuple[str, str]) -> None:
 
 
 def epubs_to_pdf(jobs: list[tuple[str, str]]) -> list[str]:
-    """Convert epubs to PDF in parallel (one `ebook-convert` per file)."""
+    """Convert epubs to PDF, one `ebook-convert` at a time.
+
+    Deliberately serial: concurrent `ebook-convert` processes crash
+    intermittently inside QtWebEngine/Chromium initialisation (identical
+    inputs, one passes and one segfaults), so parallelism only buys
+    flakiness here.
+    """
     failed: list[str] = []
-    with ProcessPoolExecutor(
-        max_workers=config.cores, mp_context=mp.get_context("spawn")
-    ) as pool:
-        futures = {pool.submit(_epub_one, job): job for job in jobs}
-        for fut in as_completed(futures):
-            try:
-                fut.result()
-            except Exception as e:  # one bad epub must not stop the batch
-                failed.append(f"{futures[fut][0]}: {e}")
+    for job in tqdm(jobs, desc="EPUB converting ", disable=not jobs):
+        try:
+            _epub_one(job)
+        except Exception as e:  # one bad epub must not stop the batch
+            failed.append(f"{job[0]}: {e}")
     return failed
 
 
@@ -193,7 +197,7 @@ def _convert(files: list[str], kinds: dict[str, FileDecision]) -> Conversions:
     if by_kind.get(FileDecision.HTML) and not missing_tool(
         FileDecision.HTML, "blood-browser"
     ):
-        for file in by_kind[FileDecision.HTML]:
+        for file in tqdm(by_kind[FileDecision.HTML], desc="HTML converting "):
             if (target := cached(file, FileDecision.HTML)) is not None:
                 converts.append((str(target), file))
                 continue

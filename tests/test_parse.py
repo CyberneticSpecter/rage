@@ -4,6 +4,7 @@ import pytest
 import typer
 
 import rage.cli.parse as parse_mod
+import rage.convert as convert_mod
 from rage.file_classify import FileDecision, file_classify
 
 
@@ -204,6 +205,75 @@ def test_pdf2md_leaves_no_partial_output_on_failure(_rag_dir, monkeypatch):
         parse_mod._pdf2md("sources/a.pdf", "sources/a.pdf")
     assert not Path("parses/a.md").exists()
     assert not list(Path("parses").glob("*.tmp"))
+
+
+def test_epubs_to_pdf_is_serial_and_collects_failures(monkeypatch):
+    seen: list[tuple[str, str]] = []
+
+    def fake_epub_one(job):
+        seen.append(job)
+        if job[0] == "b.epub":
+            raise RuntimeError("segfault")
+
+    monkeypatch.setattr(convert_mod, "_epub_one", fake_epub_one)
+    jobs = [("a.epub", "a.pdf"), ("b.epub", "b.pdf"), ("c.epub", "c.pdf")]
+    assert convert_mod.epubs_to_pdf(jobs) == ["b.epub: segfault"]
+    assert seen == jobs  # in order, and the batch continued past the failure
+
+
+class _FakeTqdm:
+    """Records tqdm calls and yields the iterable unchanged."""
+
+    def __init__(self):
+        self.calls: list[dict] = []
+
+    def __call__(self, iterable, **kwargs):
+        self.calls.append(kwargs)
+        return iter(iterable)
+
+
+def test_epubs_to_pdf_shows_progress(monkeypatch):
+    fake = _FakeTqdm()
+    monkeypatch.setattr(convert_mod, "tqdm", fake)
+    monkeypatch.setattr(convert_mod, "_epub_one", lambda _job: None)
+    convert_mod.epubs_to_pdf([("a.epub", "a.pdf")])
+    assert fake.calls == [{"desc": "EPUB converting ", "disable": False}]
+
+
+def test_office_batch_to_pdf_shows_progress(tmp_path, monkeypatch):
+    fake = _FakeTqdm()
+    monkeypatch.setattr(convert_mod, "tqdm", fake)
+
+    def fake_office_one(input_files, outdir):
+        for input_file in input_files:
+            Path(outdir, Path(input_file).stem + ".pdf").touch()
+
+    monkeypatch.setattr(convert_mod, "_office_one", fake_office_one)
+    jobs = [
+        ("a.docx", str(tmp_path / "a.pdf")),
+        ("b.docx", str(tmp_path / "b.pdf")),
+    ]
+    assert convert_mod.office_batch_to_pdf(jobs) == []
+    assert fake.calls == [{"desc": "Office converting ", "disable": False}]
+
+
+def test_convert_html_shows_progress(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    fake = _FakeTqdm()
+    monkeypatch.setattr(convert_mod, "tqdm", fake)
+    monkeypatch.setattr("shutil.which", lambda _tool: "/bin/true")
+    def fake_html_to_pdf(_input, output):
+        Path(output).parent.mkdir(parents=True, exist_ok=True)
+        Path(output).touch()
+
+    monkeypatch.setattr(convert_mod, "html_to_pdf", fake_html_to_pdf)
+    Path("sources").mkdir()
+    Path("sources/page.html").touch()
+    result = convert_mod._convert(
+        ["sources/page.html"], {"sources/page.html": FileDecision.HTML}
+    )
+    assert result.converts == [("conversions/page.pdf", "sources/page.html")]
+    assert fake.calls == [{"desc": "HTML converting "}]
 
 
 def test_parse_exits_nonzero_on_failures(_rag_dir, monkeypatch):
