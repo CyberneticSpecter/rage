@@ -16,9 +16,6 @@ from tqdm import tqdm
 if TYPE_CHECKING:
     from myna_ocr import Converter
 
-from rage.cli.guard import (
-    rag_guard,
-)
 from rage.config import config
 from rage.constants import SOURCE_DIR
 from rage.convert import convert
@@ -180,15 +177,12 @@ def parse(patterns: list[str]) -> None:
                   will be considered.
 
     Raises:
-        ValueError: if working directory is not registered as a RAG directory
-            (missing `.rag` file).
         ValueError: if `pattern` is not rooted in `sources/`.
         RuntimeError: if `zg` is missing from PATH or `zg --rg --files` fails.
         typer.Exit: with code 1 if any file was unsupported or failed to
             convert or parse.
 
     """
-    rag_guard()
     matched = _collect(patterns)
     if not matched:
         typer.echo("No pattern matching files found to parse.")
@@ -238,13 +232,10 @@ def parse_status(patterns: list[str]) -> None:
                   will be considered.
 
     Raises:
-        ValueError: if working directory is not registered as a RAG directory
-            (missing `.rag` file).
         ValueError: if `pattern` is not rooted in `sources/`.
         RuntimeError: if `zg` is missing from PATH or `zg --rg --files` fails.
 
     """
-    rag_guard()
     matched = _collect(patterns)
     if not matched:
         typer.echo("No pattern matching files found to parse.")

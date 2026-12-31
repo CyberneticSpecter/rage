@@ -4,10 +4,10 @@ from pathlib import Path
 
 import typer
 
-from rage.cli.guard import rag_guard
 from rage.constants import PARSE_DIR, SOURCE_DIR
 from rage.mirror import get_mirror_parse_file
 from rage.zg_runner import run_zg
+
 
 def _prune_stale_parses() -> None:
     """Delete ``.md`` mirrors under ``parses/`` with no ``sources/`` counterpart.
@@ -26,6 +26,7 @@ def _prune_stale_parses() -> None:
     for parsed_file in Path(PARSE_DIR).rglob("*.md"):
         if parsed_file not in allowed:
             parsed_file.unlink()
+            typer.echo(f"Removed stale parsed file: {parsed_file}")
 
 
 def index() -> None:
@@ -38,7 +39,6 @@ def index() -> None:
         typer.Exit: with ``zg``'s exit code if indexing fails.
 
     """
-    rag_guard()
     if not Path(PARSE_DIR).is_dir():
         typer.echo("No parsed files exist to index.")
         return
@@ -61,7 +61,6 @@ def index_status() -> None:
         typer.Exit: with ``zg``'s exit code if the index is not ready.
 
     """
-    rag_guard()
     returncode = run_zg(["--status", PARSE_DIR, "--check-ready"])
     if returncode != 0:
         raise typer.Exit(code=returncode)

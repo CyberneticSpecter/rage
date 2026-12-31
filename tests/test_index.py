@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-import rage.cli.index as index_mod
+import rage.zg_runner as zg_runner_mod
 from rage.cli.rag import app
 
 runner = CliRunner()
@@ -14,7 +14,6 @@ runner = CliRunner()
 def _rag_dir(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     Path(".rag").touch()
-    monkeypatch.setattr(index_mod, "rag_guard", lambda: None)
     return tmp_path
 
 
@@ -26,8 +25,8 @@ def _fake_run(monkeypatch, *, returncode=0, stdout="", stderr=""):
         calls["kwargs"] = kwargs
         return subprocess.CompletedProcess(cmd, returncode, stdout, stderr)
 
-    monkeypatch.setattr(index_mod.shutil, "which", lambda _name: "/usr/bin/zg")
-    monkeypatch.setattr(index_mod.subprocess, "run", fake_run)
+    monkeypatch.setattr(zg_runner_mod.shutil, "which", lambda _name: "/usr/bin/zg")
+    monkeypatch.setattr(zg_runner_mod.subprocess, "run", fake_run)
     return calls
 
 
@@ -71,7 +70,7 @@ def test_index_forwards_stderr_and_propagates_failure(_rag_dir, monkeypatch):
 
 def test_index_missing_zg(_rag_dir, monkeypatch):
     Path("parses").mkdir()
-    monkeypatch.setattr(index_mod.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(zg_runner_mod.shutil, "which", lambda _name: None)
     result = runner.invoke(app, ["index"])
     assert result.exit_code != 0
     assert isinstance(result.exception, RuntimeError)
@@ -93,7 +92,7 @@ def test_index_status_not_ready_exits_nonzero(_rag_dir, monkeypatch):
 
 
 def test_index_status_missing_zg(_rag_dir, monkeypatch):
-    monkeypatch.setattr(index_mod.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(zg_runner_mod.shutil, "which", lambda _name: None)
     result = runner.invoke(app, ["index-status"])
     assert result.exit_code != 0
     assert isinstance(result.exception, RuntimeError)

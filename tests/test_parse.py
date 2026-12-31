@@ -38,7 +38,6 @@ def _rag_dir(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     Path(".rag").touch()
     Path("sources").mkdir()
-    monkeypatch.setattr(parse_mod, "rag_guard", lambda: None)
     monkeypatch.setattr(parse_mod, "_zg_file_list", _fake_zg_file_list)
     return tmp_path
 

@@ -2,8 +2,10 @@
 
 import typer
 
-from rage.cli.parse import parse, parse_status
+from rage.cli.guard import rag_guard
 from rage.cli.index import index, index_status
+from rage.cli.parse import parse, parse_status
+from rage.cli.search import search
 
 app = typer.Typer(help="RAG directory tools.")
 
@@ -25,10 +27,12 @@ app.command("parse")(parse)
 app.command("parse-status")(parse_status)
 app.command("index")(index)
 app.command("index-status")(index_status)
+app.command("search")(search)
 
 
 def main() -> None:
     """Run the `rag` CLI."""
+    rag_guard()
     app()
 
 
