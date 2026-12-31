@@ -23,6 +23,19 @@ def test_rag_help_lists_parse():
     assert "parse" in result.output
 
 
+def test_is_rag_dir_true(_rag_dir):
+    result = runner.invoke(app, ["is-rag-dir"])
+    assert result.exit_code == 0
+    assert result.output == "true\n"
+
+
+def test_is_rag_dir_false(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    result = runner.invoke(app, ["is-rag-dir"])
+    assert result.exit_code == 0
+    assert result.output == "false\n"
+
+
 def test_parse_help_shows_pattern_argument():
     result = runner.invoke(app, ["parse", "--help"])
     assert result.exit_code == 0

@@ -15,6 +15,11 @@ from rage.cli.parse import parse, parse_status
 from rage.constants import RAG_REGISTER
 
 
+def is_rag_dir() -> None:
+    """Echo whether the current directory is a registered RAG directory."""
+    typer.echo("true" if Path(RAG_REGISTER).is_file() else "false")
+
+
 def rag_guard() -> None:
     """Raise if the current directory is not a registered RAG directory."""
     if not Path(RAG_REGISTER).is_file():
@@ -34,6 +39,7 @@ def _callback() -> None:
     """RAG directory tools."""  # forces multi-command mode (no single-command collapse)
 
 
+app.command("is-rag-dir")(is_rag_dir)
 app.command("inject-url")(inject_url_source)
 app.command("retrieval-metadata")(get_retrieval_metadata)
 app.command("read-page")(read_page)
