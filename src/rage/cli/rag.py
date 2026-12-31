@@ -11,6 +11,7 @@ app = typer.Typer(help="RAG directory tools.")
 def _callback() -> None:
     """RAG directory tools."""  # forces multi-command mode (no single-command collapse)
 
+
 # To add
 # is_rag
 # index

@@ -1,9 +1,6 @@
 from pathlib import Path
-from rage.constants import SOURCE_DIR, PARSE_DIR, RAG_REGISTER
 
-
-def get_mirror_parse_file(src_file: str) -> Path:
-    return Path(PARSE_DIR) / Path(src_file).relative_to(SOURCE_DIR).with_suffix(".md")
+from rage.constants import RAG_REGISTER
 
 
 def rag_guard() -> None:

@@ -1,0 +1,89 @@
+from pathlib import Path
+import filetype
+from enum import StrEnum, auto
+
+
+class FileDecision(StrEnum):
+    DIRECT = auto()  # PDF or image: myna-ocr reads it as-is
+    PDF_COPY = auto()  # PDF content under a non-.pdf name: copy to a canonical .pdf
+    OFFICE = auto()  # PDF content under a non-.pdf name: copy to a canonical .pdf
+    EPUB = auto()  # LibreOffice -> PDF
+    HTML = auto()  # blood-browser -> PDF (keeps a text layer)
+    WEBP = auto()  # Pillow -> PNG
+    TXT = auto()  # Custom conversion to a paginated markdown
+    UNSUPPORTED = auto()
+
+
+_OFFICE_EXTENSIONS = {
+    ".doc",
+    ".docx",
+    ".docm",
+    ".dot",
+    ".dotm",
+    ".dotx",
+    ".odt",
+    ".ott",
+    ".rtf",
+    ".pages",
+    ".ppt",
+    ".pptx",
+    ".pptm",
+    ".pot",
+    ".potm",
+    ".potx",
+    ".odp",
+    ".otp",
+    ".key",
+    ".xls",
+    ".xlsx",
+    ".xlsm",
+    ".xlsb",
+    ".ods",
+    ".ots",
+}
+_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".gif", ".bmp"}
+_TEXT_EXTENSIONS = {".md", ".txt", ".rst", ".csv", ".tsv"}
+_HTML_EXTENSIONS = {".html", ".htm"}
+
+
+def _ext_to_file_decision(ext: str) -> FileDecision | None:
+    if ext in _TEXT_EXTENSIONS:
+        return FileDecision.TXT
+    if ext == ".epub":
+        return FileDecision.EPUB
+    if ext in _OFFICE_EXTENSIONS:
+        return FileDecision.OFFICE
+    if ext in _HTML_EXTENSIONS:
+        return FileDecision.HTML
+    if ext in _IMAGE_EXTENSIONS:
+        return FileDecision.DIRECT
+    if ext == ".webp":
+        return FileDecision.WEBP
+    return None
+
+
+def file_classify(file: str) -> FileDecision:
+    """Decide how `file` becomes a `.md` mirror.
+
+    Precedence: `.pdf` extension (fast path, no content probe), then
+    `filetype` content sniffing, then extension fallback.
+    """
+    suffix = Path(file).suffix.lower()
+    if suffix == ".pdf":
+        return FileDecision.DIRECT
+    try:
+        guess = filetype.guess(file)
+    except Exception:  # unreadable file: fall through to the extension
+        guess = None
+    if guess is not None:
+        ext = f".{guess.extension}"
+        if (decision := _ext_to_file_decision(ext)) is not None:
+            return decision
+        if guess.mime.startswith("image/"):
+            return FileDecision.DIRECT
+        if guess.mime == "text/html":
+            return FileDecision.HTML
+
+    if (decision := _ext_to_file_decision(suffix)) is not None:
+        return decision
+    return FileDecision.UNSUPPORTED
