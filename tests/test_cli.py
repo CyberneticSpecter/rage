@@ -4,7 +4,7 @@ import pytest
 from typer.testing import CliRunner
 
 import rage.cli.parse as parse_mod
-from rage.cli.rag import app
+from rage.cli.main import app
 
 runner = CliRunner()
 

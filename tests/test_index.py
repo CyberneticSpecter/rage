@@ -5,7 +5,7 @@ import pytest
 from typer.testing import CliRunner
 
 import rage.zg_runner as zg_runner_mod
-from rage.cli.rag import app
+from rage.cli.main import app
 
 runner = CliRunner()
 

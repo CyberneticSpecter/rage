@@ -7,7 +7,7 @@ from PIL import Image
 from typer.testing import CliRunner
 
 import rage.cli.metadata as metadata_mod
-from rage.cli.rag import app
+from rage.cli.main import app
 
 runner = CliRunner()
 

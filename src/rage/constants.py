@@ -1,5 +1,4 @@
 SOURCE_DIR = "sources/"
 PARSE_DIR = "parses/"
 CONVERSION_DIR = "conversions/"
-MEMORY_DIR = "memory/"
 RAG_REGISTER = ".rag"

@@ -2,7 +2,6 @@
 
 import typer
 
-from rage.cli.guard import rag_guard
 from rage.cli.index import index, index_status
 from rage.cli.metadata import (
     get_retrieval_metadata,
@@ -11,6 +10,14 @@ from rage.cli.metadata import (
     screenshot_page,
 )
 from rage.cli.parse import parse, parse_status
+from rage.constants import RAG_REGISTER
+from pathlib import Path
+
+
+def rag_guard() -> None:
+    if not Path(RAG_REGISTER).is_file():
+        msg = f"rage CLI is only supported for managed RAG directories which must have a '{RAG_REGISTER}' file. If you want to register this as a RAG directory use `touch {RAG_REGISTER}`."
+        raise ValueError(msg)
 
 app = typer.Typer(help="RAG directory tools.")
 
