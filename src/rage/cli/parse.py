@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import glob
 import multiprocessing as mp
 import os
+import shutil
+import subprocess
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -101,39 +102,88 @@ def _relative_pattern(pattern: str) -> str:
     return "/".join(parts[1:]) or "*"
 
 
+def _zg_file_list(rel_patterns: list[str]) -> list[str]:
+    """Paths (relative to `sources/`) matched by `zg --rg --files`.
+
+    Glob semantics are exactly `zg`'s (ripgrep/globset): braces `{a,b}`,
+    `**` matching zero or more directories, a leading `!` negating a glob
+    with last-match-wins precedence, and slash-less globs matching a
+    basename at any depth. One call carries every `-g`, so negation and
+    re-inclusion compose the way they do in `zg` itself.
+    """
+    if shutil.which("zg") is None:
+        msg = "zg not found on PATH; install @zvec/zvec-grep to run `rag parse`."
+        raise RuntimeError(msg)
+    cmd = ["zg", "--rg", "--files", "-0", "."]
+    for rel_pattern in rel_patterns:
+        cmd += ["-g", rel_pattern]
+    # `cwd` makes the relative globs match against paths under `sources/`,
+    # and `.` scopes discovery to it; results come back as `./<rel>`.
+    result = subprocess.run(cmd, cwd=Path(SOURCE_DIR).resolve(), capture_output=True)
+    if result.returncode == 1:  # zg: no files matched
+        return []
+    if result.returncode != 0:  # zg: 2 = discovery error
+        msg = (
+            f"zg --rg --files failed ({result.returncode}): "
+            f"{result.stderr.decode(errors='replace').strip()}"
+        )
+        raise RuntimeError(msg)
+    return [
+        entry[2:] if entry.startswith("./") else entry
+        for entry in result.stdout.decode().split("\0")
+        if entry
+    ]
+
+
 def _collect(patterns: list[str]) -> list[str]:
-    """All files matched by `patterns`, confined to `sources/`, deduplicated."""
+    """All files matched by `patterns`, confined to `sources/`, deduplicated.
+
+    A leading `!` negates a pattern (as in `zg -g '!...'`) and is passed
+    through to `zg`, whose last-match-wins ordering decides the result.
+    """
+    if not patterns:
+        return []
+    rel_patterns: list[str] = []
+    for pattern in patterns:
+        negated = pattern.startswith("!")
+        rel = _relative_pattern(pattern[1:] if negated else pattern)
+        rel_patterns.append(f"!{rel}" if negated else rel)
     source_root = Path(SOURCE_DIR).resolve()
     matched: list[str] = []
-    for pattern in patterns:
-        # Globbing relative to the source root means matches are confined to
-        # `sources/` by construction; only a symlink pointing out can escape.
-        for rel in glob.iglob(
-            _relative_pattern(pattern), root_dir=source_root, recursive=True
-        ):
-            file = str(Path(SOURCE_DIR) / rel)
-            if Path(file).is_file() and Path(file).resolve().is_relative_to(
-                source_root
-            ):
-                matched.append(file)
+    for rel in _zg_file_list(rel_patterns):
+        file = str(Path(SOURCE_DIR) / rel)
+        # ignore hidden files.
+        if Path(file).name.startswith("."):
+            continue
+        # Only a symlink pointing out of `sources/` can escape; drop it.
+        if Path(file).is_file() and Path(file).resolve().is_relative_to(source_root):
+            matched.append(file)
     return list(dict.fromkeys(matched))
 
 
 def parse(patterns: list[str]) -> None:
     """Parse files matched by `patterns` (globs rooted in `sources/`).
 
+    Glob semantics are `zg`'s (ripgrep/globset): braces `{a,b}`, `**`,
+    and `!`-prefixed negations with last-match-wins precedence. A slash-less
+    glob such as `sources/*.pdf` matches a basename at any depth.
+
     Example:
     * single pattern: `rag parse "sources/*"`
     * multi pattern: `rag parse "sources/philosophy/*" "sources/science/*"`
+    * braces: `rag parse "sources/{philosophy,science}/*"`
+    * negation: `rag parse "sources/**" "!sources/history/**"`
 
     Args:
-        patterns: glob patterns of the form "sources/<pattern>".
-                  Only files inside sources/ will be considered.
+        patterns: glob patterns of the form "sources/<pattern>" (optionally
+                  prefixed with `!` to negate). Only files inside sources/
+                  will be considered.
 
     Raises:
         ValueError: if working directory is not registered as a RAG directory
             (missing `.rag` file).
         ValueError: if `pattern` is not rooted in `sources/`.
+        RuntimeError: if `zg` is missing from PATH or `zg --rg --files` fails.
         typer.Exit: with code 1 if any file was unsupported or failed to
             convert or parse.
 

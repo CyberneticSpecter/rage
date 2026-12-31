@@ -1,3 +1,6 @@
+import glob
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -7,6 +10,28 @@ import rage.cli.parse as parse_mod
 import rage.convert as convert_mod
 from rage.file_classify import FileDecision, file_classify
 
+_REAL_ZG_FILE_LIST = parse_mod._zg_file_list
+
+
+def _fake_zg_file_list(rel_patterns):
+    """Glob-backed stand-in for `zg --rg --files` (simple patterns only).
+
+    Applies include/negate rules in order, last-match-wins, like globset.
+    """
+    selected: dict[str, None] = {}
+    for rel_pattern in rel_patterns:
+        negated = rel_pattern.startswith("!")
+        for hit in glob.iglob(
+            rel_pattern[1:] if negated else rel_pattern,
+            root_dir=Path("sources").resolve(),
+            recursive=True,
+        ):
+            if negated:
+                selected.pop(hit, None)
+            else:
+                selected[hit] = None
+    return list(selected)
+
 
 @pytest.fixture
 def _rag_dir(tmp_path, monkeypatch):
@@ -14,6 +39,7 @@ def _rag_dir(tmp_path, monkeypatch):
     Path(".rag").touch()
     Path("sources").mkdir()
     monkeypatch.setattr(parse_mod, "rag_guard", lambda: None)
+    monkeypatch.setattr(parse_mod, "_zg_file_list", _fake_zg_file_list)
     return tmp_path
 
 
@@ -49,6 +75,102 @@ def test_parse_rejects_pattern_outside_sources(_rag_dir):
         parse_mod.parse(["/tmp/sources/*.pdf"])
     with pytest.raises(ValueError, match="must begin with"):
         parse_mod.parse(["sources/sub/../*.pdf"])
+    with pytest.raises(ValueError, match="must begin with"):
+        parse_mod.parse(["!*.pdf"])
+    with pytest.raises(ValueError, match="must begin with"):
+        parse_mod.parse(["!sources/../*.pdf"])
+
+
+def test_collect_empty_patterns(_rag_dir):
+    assert parse_mod._collect([]) == []
+
+
+def test_collect_passes_negation_through_to_zg(_rag_dir, monkeypatch):
+    Path("sources/a.pdf").touch()
+    seen = {}
+
+    def fake(rel_patterns):
+        seen["rel_patterns"] = rel_patterns
+        return ["a.pdf"]
+
+    monkeypatch.setattr(parse_mod, "_zg_file_list", fake)
+    assert parse_mod._collect(["sources/**", "!sources/history/**"]) == [
+        "sources/a.pdf"
+    ]
+    assert seen["rel_patterns"] == ["**", "!history/**"]
+
+
+def _fake_run(monkeypatch, *, returncode=0, stdout=b"", stderr=b""):
+    calls = {}
+
+    def fake_run(cmd, **kwargs):
+        calls["cmd"] = cmd
+        calls["kwargs"] = kwargs
+        return subprocess.CompletedProcess(cmd, returncode, stdout, stderr)
+
+    monkeypatch.setattr(parse_mod.shutil, "which", lambda _name: "/usr/bin/zg")
+    monkeypatch.setattr(parse_mod.subprocess, "run", fake_run)
+    return calls
+
+
+def test_zg_file_list_builds_command_and_parses_nul(_rag_dir, monkeypatch):
+    monkeypatch.setattr(parse_mod, "_zg_file_list", _REAL_ZG_FILE_LIST)
+    calls = _fake_run(monkeypatch, stdout=b"./a.pdf\0sub/b.pdf\0")
+    assert parse_mod._zg_file_list(["**/*.pdf", "!history/**"]) == [
+        "a.pdf",
+        "sub/b.pdf",
+    ]
+    assert calls["cmd"] == [
+        "zg",
+        "--rg",
+        "--files",
+        "-0",
+        ".",
+        "-g",
+        "**/*.pdf",
+        "-g",
+        "!history/**",
+    ]
+    assert calls["kwargs"]["cwd"] == Path("sources").resolve()
+    assert calls["kwargs"]["capture_output"] is True
+
+
+def test_zg_file_list_no_matches_is_empty(_rag_dir, monkeypatch):
+    monkeypatch.setattr(parse_mod, "_zg_file_list", _REAL_ZG_FILE_LIST)
+    _fake_run(monkeypatch, returncode=1)
+    assert parse_mod._zg_file_list(["nope/*"]) == []
+
+
+def test_zg_file_list_discovery_error_raises(_rag_dir, monkeypatch):
+    monkeypatch.setattr(parse_mod, "_zg_file_list", _REAL_ZG_FILE_LIST)
+    _fake_run(monkeypatch, returncode=2, stderr=b"boom\n")
+    with pytest.raises(RuntimeError, match=r"failed \(2\): boom"):
+        parse_mod._zg_file_list(["**"])
+
+
+def test_zg_file_list_missing_binary(_rag_dir, monkeypatch):
+    monkeypatch.setattr(parse_mod, "_zg_file_list", _REAL_ZG_FILE_LIST)
+    monkeypatch.setattr(parse_mod.shutil, "which", lambda _name: None)
+    with pytest.raises(RuntimeError, match="zg not found"):
+        parse_mod._zg_file_list(["**"])
+
+
+@pytest.mark.skipif(shutil.which("zg") is None, reason="zg not installed")
+def test_parse_braces_and_negation_with_real_zg(_rag_dir, monkeypatch):
+    Path("sources/philosophy/sub").mkdir(parents=True)
+    Path("sources/philosophy/a.pdf").touch()
+    Path("sources/philosophy/sub/d.pdf").touch()
+    Path("sources/science").mkdir()
+    Path("sources/science/b.pdf").touch()
+    Path("sources/history").mkdir()
+    Path("sources/history/c.pdf").touch()
+    monkeypatch.setattr(parse_mod, "_zg_file_list", _REAL_ZG_FILE_LIST)
+    calls = _capture(monkeypatch)
+    parse_mod.parse(["sources/{philosophy,science}/**", "!sources/philosophy/sub/**"])
+    assert sorted(calls[0]) == [
+        ("sources/philosophy/a.pdf", "sources/philosophy/a.pdf"),
+        ("sources/science/b.pdf", "sources/science/b.pdf"),
+    ]
 
 
 def test_parse_collects_recursive_pdfs(_rag_dir, monkeypatch):
@@ -262,6 +384,7 @@ def test_convert_html_shows_progress(tmp_path, monkeypatch):
     fake = _FakeTqdm()
     monkeypatch.setattr(convert_mod, "tqdm", fake)
     monkeypatch.setattr("shutil.which", lambda _tool: "/bin/true")
+
     def fake_html_to_pdf(_input, output):
         Path(output).parent.mkdir(parents=True, exist_ok=True)
         Path(output).touch()

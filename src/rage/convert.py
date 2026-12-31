@@ -197,10 +197,14 @@ def _convert(files: list[str], kinds: dict[str, FileDecision]) -> Conversions:
     if by_kind.get(FileDecision.HTML) and not missing_tool(
         FileDecision.HTML, "blood-browser"
     ):
-        for file in tqdm(by_kind[FileDecision.HTML], desc="HTML converting "):
+        html_files: list[str] = []
+        for file in by_kind[FileDecision.HTML]:
             if (target := cached(file, FileDecision.HTML)) is not None:
                 converts.append((str(target), file))
                 continue
+            html_files.append(file)
+
+        for file in tqdm(html_files, desc="HTML converting ", disable=not html_files):
             try:
                 html_to_pdf(file, str(target_for(file, FileDecision.HTML)))
             except Exception as e:
