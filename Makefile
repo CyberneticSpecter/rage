@@ -1,4 +1,4 @@
-.PHONY: help setup sync test test-wheel lint format format-check typecheck check all build publish publish-test clean
+.PHONY: help setup sync test test-wheel lint fix-lint format format-check typecheck check all build publish publish-test clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -20,6 +20,9 @@ test-wheel: build ## Test the built wheel in a clean, separate venv (.venv-test)
 lint: ## Ruff lint (no fixes)
 	uv run ruff check .
 
+fix-lint: ## Ruff safe auto-fixes (imports/isort, unused imports, etc.)
+	uv run ruff check --fix .
+
 format: ## Ruff format + lint fixes
 	uv run ruff format .
 	uv run ruff check --fix .
@@ -33,7 +36,7 @@ typecheck: ## Pyright (strict)
 
 check: format-check typecheck test ## Lint, typecheck, and test (no mutations)
 
-all: check build ## check + build sdist/wheel
+all: fix-lint check build ## lint fixes + check + build sdist/wheel
 
 build: ## Build sdist + wheel into dist/
 	uv build

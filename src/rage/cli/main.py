@@ -1,5 +1,7 @@
 """Typer CLI registry: the `rag` command and its subcommands."""
 
+from pathlib import Path
+
 import typer
 
 from rage.cli.index import index, index_status
@@ -11,13 +13,18 @@ from rage.cli.metadata import (
 )
 from rage.cli.parse import parse, parse_status
 from rage.constants import RAG_REGISTER
-from pathlib import Path
 
 
 def rag_guard() -> None:
+    """Raise if the current directory is not a registered RAG directory."""
     if not Path(RAG_REGISTER).is_file():
-        msg = f"rage CLI is only supported for managed RAG directories which must have a '{RAG_REGISTER}' file. If you want to register this as a RAG directory use `touch {RAG_REGISTER}`."
+        msg = (
+            f"rage CLI is only supported for managed RAG directories which must have "
+            f"a '{RAG_REGISTER}' file. If you want to register this as a RAG directory "
+            f"use `touch {RAG_REGISTER}`."
+        )
         raise ValueError(msg)
+
 
 app = typer.Typer(help="RAG directory tools.")
 
