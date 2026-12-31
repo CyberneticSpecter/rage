@@ -103,7 +103,9 @@ def test_parse_copies_text_to_md_mirror(_rag_dir, monkeypatch):
     Path("sources/notes.txt").write_text("hello text", encoding="utf-8")
     calls = _capture(monkeypatch)
     parse_mod.parse(["sources/*"])
-    assert Path("parses/notes.md").read_text(encoding="utf-8") == "hello text"
+    assert Path("parses/notes.md").read_text(encoding="utf-8") == (
+        "SOURCE: original=sources/notes.txt\n\n---Page: 1---\n\nhello text"
+    )
     assert calls == []
 
 
@@ -186,7 +188,7 @@ def test_pdf2md_writes_atomically(_rag_dir, monkeypatch):
     monkeypatch.setattr(parse_mod, "_conv", FakeConverter())
     parse_mod._pdf2md("sources/a.pdf", "sources/a.pdf")
     assert Path("parses/a.md").read_text(encoding="utf-8") == (
-        "SOURCE: sources/a.pdf\n\n---Page: 1---\n\nhello"
+        "SOURCE: original=sources/a.pdf\n\n---Page: 1---\n\nhello"
     )
     assert not list(Path("parses").glob("*.tmp"))
 

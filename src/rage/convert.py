@@ -119,11 +119,16 @@ def html_to_pdf(input_file: str, output_file: str) -> None:
 
 
 def _copy_text(file: str) -> None:
-    """Copy a text file to its `.md` mirror, atomically."""
+    """Add source and copy a text file to its `.md` mirror, atomically."""
+    content = Path(file).read_text(encoding="utf-8")
+    content = f"SOURCE: original={file}\n\n---Page: 1---\n\n{content}"
     md_path = get_mirror_parse_file(file)
     md_path.parent.mkdir(parents=True, exist_ok=True)
+    # Write to a sibling temp file and rename atomically, so an interrupted
+    # run never leaves a partial .md that the skip-if-parsed check would trust.
     tmp_path = md_path.with_name(md_path.name + ".tmp")
-    shutil.copy2(file, tmp_path)
+    with tmp_path.open("w", encoding="utf-8") as fp:
+        fp.write(content)
     os.replace(tmp_path, md_path)
 
 
@@ -151,7 +156,7 @@ def _convert(files: list[str], kinds: dict[str, FileDecision]) -> Conversions:
             file, ".png" if kind == FileDecision.WEBP else ".pdf"
         )
 
-    def cached(file: str, kind: str) -> Path | None:
+    def cached(file: str, kind: FileDecision) -> Path | None:
         target = target_for(file, kind)
         return target if not config.overwrite_parses and target.is_file() else None
 
