@@ -8,21 +8,22 @@ import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from typing import TYPE_CHECKING
+
 import typer
 from tqdm import tqdm
 
 if TYPE_CHECKING:
     from myna_ocr import Converter
 
-from rage.mirror import (
-    get_mirror_parse_file,
-)
 from rage.cli.guard import (
     rag_guard,
 )
 from rage.config import config
 from rage.constants import SOURCE_DIR
 from rage.convert import convert
+from rage.mirror import (
+    get_mirror_parse_file,
+)
 
 _conv: Converter | None = None
 

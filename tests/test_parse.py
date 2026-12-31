@@ -4,6 +4,7 @@ import pytest
 import typer
 
 import rage.cli.parse as parse_mod
+from rage.file_classify import FileDecision, file_classify
 
 
 @pytest.fixture
@@ -88,14 +89,14 @@ def test_classify_precedence(_rag_dir):
     Path("sources/page.html").touch()
     Path("sources/notes.md").touch()
     Path("sources/blob.xyz").touch()
-    assert parse_mod._classify("sources/real.pdf") == parse_mod._DIRECT
-    assert parse_mod._classify("sources/disguised.bin") == parse_mod._PDF_COPY
-    assert parse_mod._classify("sources/pic.png") == parse_mod._DIRECT
-    assert parse_mod._classify("sources/doc.docx") == parse_mod._OFFICE
-    assert parse_mod._classify("sources/book.epub") == parse_mod._EPUB
-    assert parse_mod._classify("sources/page.html") == parse_mod._HTML
-    assert parse_mod._classify("sources/notes.md") == parse_mod._TEXT
-    assert parse_mod._classify("sources/blob.xyz") == parse_mod._UNSUPPORTED
+    assert file_classify("sources/real.pdf") == FileDecision.DIRECT
+    assert file_classify("sources/disguised.bin") == FileDecision.PDF_COPY
+    assert file_classify("sources/pic.png") == FileDecision.DIRECT
+    assert file_classify("sources/doc.docx") == FileDecision.OFFICE
+    assert file_classify("sources/book.epub") == FileDecision.EPUB
+    assert file_classify("sources/page.html") == FileDecision.HTML
+    assert file_classify("sources/notes.md") == FileDecision.TXT
+    assert file_classify("sources/blob.xyz") == FileDecision.UNSUPPORTED
 
 
 def test_parse_copies_text_to_md_mirror(_rag_dir, monkeypatch):
@@ -129,7 +130,7 @@ def test_conversion_cache_checked_independently(_rag_dir, monkeypatch):
             Path(output).touch()
         return []
 
-    monkeypatch.setattr(parse_mod.convert, "office_batch_to_pdf", fake_office)
+    monkeypatch.setattr("rage.convert.office_batch_to_pdf", fake_office)
     monkeypatch.setattr(parse_mod, "_pdfs2mds", lambda _files: [])
     parse_mod.parse(["sources/*"])
     assert converted == [("sources/doc.docx", "conversions/doc.pdf")]
@@ -144,7 +145,7 @@ def test_conversion_cache_reused(_rag_dir, monkeypatch):
     def fail_if_called(_jobs):
         raise AssertionError("office conversion should be cached")
 
-    monkeypatch.setattr(parse_mod.convert, "office_batch_to_pdf", fail_if_called)
+    monkeypatch.setattr("rage.convert.office_batch_to_pdf", fail_if_called)
     parse_mod.parse(["sources/*"])
     assert calls[0] == [("conversions/doc.pdf", "sources/doc.docx")]
 
@@ -154,8 +155,7 @@ def test_conversion_failure_does_not_abort(_rag_dir, monkeypatch):
     Path("sources/ok.pdf").touch()
     calls = _capture(monkeypatch)
     monkeypatch.setattr(
-        parse_mod.convert,
-        "office_batch_to_pdf",
+        "rage.convert.office_batch_to_pdf",
         lambda _jobs: ["sources/doc.docx: soffice exploded"],
     )
     with pytest.raises(typer.Exit) as excinfo:

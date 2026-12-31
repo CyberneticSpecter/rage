@@ -7,16 +7,16 @@ Each backend takes an input file and an output path (already mirrored under
 from __future__ import annotations
 
 import multiprocessing as mp
+import os
 import shutil
 import subprocess
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
-import os
 from typing import NamedTuple
 
 from rage.config import config
-from rage.file_classify import file_classify, FileDecision
-from rage.mirror import get_mirror_parse_file, get_mirror_conversion_file
+from rage.file_classify import FileDecision, file_classify
+from rage.mirror import get_mirror_conversion_file, get_mirror_parse_file
 
 
 def _run(cmd: list[str], *, timeout: int | None = None) -> None:
@@ -128,7 +128,9 @@ def _copy_text(file: str) -> None:
 
 
 class Conversions(NamedTuple):
-    files: list[tuple[str, str]]  # (parse-ready file, source file)
+    """Result of the non-text pre-conversion stage."""
+
+    converts: list[tuple[str, str]]  # (parse-ready file, source file)
     errors: list[str]
 
 
@@ -144,7 +146,7 @@ def _convert(files: list[str], kinds: dict[str, FileDecision]) -> Conversions:
         else:
             by_kind.setdefault(kind, []).append(file)
 
-    def target_for(file: str, kind: str) -> Path:
+    def target_for(file: str, kind: FileDecision) -> Path:
         return get_mirror_conversion_file(
             file, ".png" if kind == FileDecision.WEBP else ".pdf"
         )
@@ -238,17 +240,19 @@ def _convert(files: list[str], kinds: dict[str, FileDecision]) -> Conversions:
             (output, file) for file, output in pending if Path(output).is_file()
         )
 
-    return Conversions(files=converts, errors=conversion_errors)
+    return Conversions(converts=converts, errors=conversion_errors)
 
 
 class ConversionData(NamedTuple):
+    """Result of `convert`: parse-ready files plus failure buckets."""
+
     converts: list[tuple[str, str]]  # (parse-ready file, source file)
     errors: list[str]
     unsupported: list[str]
 
 
 def convert(files: list[str]) -> ConversionData:
-
+    """Classify and pre-convert `files` to parse-ready PDFs/images."""
     kinds = {file: file_classify(file) for file in files}
     supported = [file for file in files if kinds[file] != FileDecision.UNSUPPORTED]
     unsupported = [file for file in files if kinds[file] == FileDecision.UNSUPPORTED]

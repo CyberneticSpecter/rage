@@ -1,16 +1,21 @@
-from pathlib import Path
-import filetype
+"""Classify source files by how they become a `.md` mirror."""
+
 from enum import StrEnum, auto
+from pathlib import Path
+
+import filetype
 
 
 class FileDecision(StrEnum):
+    """How a source file becomes a `.md` mirror."""
+
     DIRECT = auto()  # PDF or image: myna-ocr reads it as-is
     PDF_COPY = auto()  # PDF content under a non-.pdf name: copy to a canonical .pdf
-    OFFICE = auto()  # PDF content under a non-.pdf name: copy to a canonical .pdf
-    EPUB = auto()  # LibreOffice -> PDF
+    OFFICE = auto()  # LibreOffice -> PDF
+    EPUB = auto()  # ebook-convert -> PDF
     HTML = auto()  # blood-browser -> PDF (keeps a text layer)
     WEBP = auto()  # Pillow -> PNG
-    TXT = auto()  # Custom conversion to a paginated markdown
+    TXT = auto()  # text: copy to the .md mirror directly
     UNSUPPORTED = auto()
 
 
@@ -77,6 +82,8 @@ def file_classify(file: str) -> FileDecision:
         guess = None
     if guess is not None:
         ext = f".{guess.extension}"
+        if ext == ".pdf":
+            return FileDecision.PDF_COPY
         if (decision := _ext_to_file_decision(ext)) is not None:
             return decision
         if guess.mime.startswith("image/"):
