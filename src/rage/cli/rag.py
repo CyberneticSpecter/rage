@@ -19,6 +19,7 @@ app = typer.Typer(help="RAG directory tools.")
 def _callback() -> None:
     """RAG directory tools."""  # forces multi-command mode (no single-command collapse)
 
+
 app.command("inject-url")(inject_url_source)
 app.command("retrieval-metadata")(get_retrieval_metadata)
 app.command("read-page")(read_page)

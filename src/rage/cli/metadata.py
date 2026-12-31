@@ -66,9 +66,8 @@ def _parse_source_header(first_line: str) -> tuple[str | None, str | None, str |
 def _page_at(lines: list[str], line_number: int) -> int:
     """Page number of the last ``---Page: N---`` marker at or before `line_number`.
 
-    Falls back to 1 when no marker precedes `line_number` (same rule as
-    :func:`rage.cli.search._page_at`), so ``page_end`` never falls below
-    ``page_start``.
+    Falls back to 1 when no marker precedes `line_number`, so ``page_end``
+    never falls below ``page_start``.
     """
     page = 1
     for line in lines[:line_number]:
