@@ -11,9 +11,10 @@ from __future__ import annotations
 
 import json
 import re
+import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import NamedTuple
+from typing import Annotated, NamedTuple
 
 import typer
 
@@ -23,6 +24,18 @@ from rage.mirror import get_mirror_parse_file
 
 _PAGE_RE = re.compile(r"^---Page: (\d+)---$")
 _SOURCE_PREFIX = "SOURCE: "
+_SCREENSHOT_DIRNAME = "rag-screenshots"
+
+
+def _default_screenshot_dir() -> Path:
+    """Return the default directory for page screenshots."""
+    return Path(tempfile.gettempdir()) / _SCREENSHOT_DIRNAME
+
+
+def _screenshot_path(source_file: str, page_no: int, output_dir: str | None) -> Path:
+    """Return the PNG path for `page_no` of `source_file` under `output_dir`."""
+    directory = Path(output_dir) if output_dir is not None else _default_screenshot_dir()
+    return directory / f"{Path(source_file).stem}_p{page_no}.png"
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,10 +93,17 @@ def _page_at(lines: list[str], line_number: int) -> int:
     return 1
 
 
-def inject_url_source(source_file: str, url: str) -> None:
-    r"""Inject ``url`` into the source metadata of `source_file`'s  parsed counterpart.
+def inject_url_source(
+    source_file: Annotated[str, typer.Option("--source-file", help="The `sources/*` file whose mirror gets the url.")],
+    url: Annotated[str, typer.Option("--url", help="Original web url to record for citation.")],
+) -> None:
+    r"""Inject ``url`` into the source metadata of `source_file`'s parsed counterpart.
 
     Use this for files downloaded from the web. Add the original web url for citation.
+
+    Args:
+        source_file: the `sources/*` file whose parsed counterpart is updated.
+        url: the original web url for citation.
 
     Raises:
         FileNotFoundError: if the parsed file counterpart does not exist.
@@ -106,7 +126,11 @@ def inject_url_source(source_file: str, url: str) -> None:
     atomic_write(parse_file, "".join(lines))
 
 
-def get_retrieval_metadata(parse_file: str, line_start: int, line_end: int) -> RetrievalMetadata:
+def get_retrieval_metadata(
+    parse_file: Annotated[str, typer.Option("--parse-file", help="The `.parses/*` file to inspect.")],
+    line_start: Annotated[int, typer.Option("--line-start", help="Starting line of the section (1-indexed).")],
+    line_end: Annotated[int, typer.Option("--line-end", help="Ending line of the section (1-indexed).")],
+) -> RetrievalMetadata:
     """Return (and echo as JSON) the metadata for `line_start`-`line_end`.
 
     Metadata includes:
@@ -152,11 +176,14 @@ def get_retrieval_metadata(parse_file: str, line_start: int, line_end: int) -> R
     return metadata
 
 
-def read_page(source_file: str, page_no: int) -> None:
+def read_page(
+    source_file: Annotated[str, typer.Option("--source-file", help="The `sources/*` file to read.")],
+    page_no: Annotated[int, typer.Option("--page-no", help="Page number to read (1-indexed).")],
+) -> None:
     """Echo the parsed text of source_file's page `page_no` (1-indexed).
 
     You can get page number metadata from `rag retrieval-metadata`
-    Here, you can use the page number to read the text spaning that page.
+    Here, you can use the page number to read the text spanning that page.
 
     Args:
         source_file: the `sources/*` file name to read.
@@ -226,20 +253,27 @@ def _render_page_image(input_file: str, page_no: int, output_path: str) -> None:
     Image.fromarray(gray).save(output, format="PNG")
 
 
-def screenshot_page(source_file: str, page_no: int, output_dir: str) -> None:
-    """Save a PNG of page `page_no` of `source_file` under `output_dir`.
+def screenshot_page(
+    source_file: Annotated[str, typer.Option("--source-file", help="The `sources/*` file whose page to visualize.")],
+    page_no: Annotated[int, typer.Option("--page-no", help="Page number to visualize (1-indexed).")],
+    output_dir: Annotated[
+        str | None,
+        typer.Option("--output-dir", help="Directory for the PNG (default: <tempdir>/rag-screenshots, honours $TMPDIR)."),
+    ] = None,
+) -> None:
+    """Save a PNG of page `page_no` of `source_file` and echo its absolute path.
 
-    The saved output path is of the form:
-    `{output_dir}/{Path(source_file).with_suffix(".png").name}`
+    The saved file is `{stem}_p{page_no}.png` under `output_dir`, which defaults
+    to `<tempdir>/rag-screenshots` (honouring `$TMPDIR`). For example,
+    ``sources/philosophy/a.pdf`` page 3 -> ``<output_dir>/a_p3.png``.
 
-    (e.g. ``sources/philosophy/a.pdf`` -> ``<output_dir>/a.png``).
-
-    Anything else (pdf, office files, html, epub, mobi etc.) can be visualized.
+    Any source with a pdf-converted representative can be visualized.
 
     Args:
         source_file: the `sources/*` file the page of which to visualize.
         page_no: the page to visualize (1-indexed).
         output_dir: the output directory to dump the png page image for visualization.
+            Defaults to `<tempdir>/rag-screenshots`.
 
     Raises:
         typer.Exit: with code 1 if there is no pdf-converted file for the source file.
@@ -255,5 +289,6 @@ def screenshot_page(source_file: str, page_no: int, output_dir: str) -> None:
     if not Path(target).is_file():
         typer.echo(f"pdf-converted representative file not found (screenshot not possible): {target}", err=True)
         raise typer.Exit(code=1)
-    output_path = Path(output_dir) / Path(source_file).with_suffix(".png").name
+    output_path = _screenshot_path(source_file, page_no, output_dir)
     _render_page_image(target, page_no, str(output_path))
+    typer.echo(f"Image put in {output_path.resolve()!s}")

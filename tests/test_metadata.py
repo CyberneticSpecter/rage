@@ -38,6 +38,22 @@ def _rag_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
+@pytest.mark.parametrize(
+    ("command", "flags"),
+    [
+        ("inject-url", ["--source-file", "--url"]),
+        ("retrieval-metadata", ["--parse-file", "--line-start", "--line-end"]),
+        ("read-page", ["--source-file", "--page-no"]),
+        ("screenshot-page", ["--source-file", "--page-no", "--output-dir"]),
+    ],
+)
+def test_metadata_commands_expose_options(command: str, flags: list[str]) -> None:
+    result = runner.invoke(app, [command, "--help"])
+    assert result.exit_code == 0, result.output
+    for flag in flags:
+        assert flag in result.output
+
+
 def test_page_at_scans_backwards() -> None:
     lines = [
         "SOURCE: original=sources/a.pdf",
@@ -93,14 +109,39 @@ def test_get_retrieval_metadata_no_url(_rag_dir: Path) -> None:
     assert meta.url is None
 
 
+def test_inject_url_cli(_rag_dir: Path) -> None:
+    result = runner.invoke(
+        app,
+        ["inject-url", "--source-file", "sources/philosophy/a.pdf", "--url", "https://example.org/a"],
+    )
+    assert result.exit_code == 0, result.output
+    header = Path(".parses/philosophy/a.md").read_text(encoding="utf-8").splitlines()[0]
+    assert header.endswith("; url=https://example.org/a")
+
+
+def test_get_retrieval_metadata_cli(_rag_dir: Path) -> None:
+    result = runner.invoke(
+        app,
+        ["retrieval-metadata", "--parse-file", ".parses/philosophy/a.md", "--line-start", "3", "--line-end", "8"],
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output) == {
+        "page_start": 1,
+        "page_end": 2,
+        "source_path": "sources/philosophy/a.pdf",
+        "citation_path": ".citations/philosophy/a.pdf",
+        "url": None,
+    }
+
+
 def test_read_page(_rag_dir: Path) -> None:
-    result = runner.invoke(app, ["read-page", "sources/philosophy/a.pdf", "2"])
+    result = runner.invoke(app, ["read-page", "--source-file", "sources/philosophy/a.pdf", "--page-no", "2"])
     assert result.exit_code == 0, result.output
     assert result.output == "second page line\ntail\n"
 
 
 def test_read_page_not_found(_rag_dir: Path) -> None:
-    result = runner.invoke(app, ["read-page", "sources/philosophy/a.pdf", "3"])
+    result = runner.invoke(app, ["read-page", "--source-file", "sources/philosophy/a.pdf", "--page-no", "3"])
     assert result.exit_code == 1
     assert "page not found" in result.output
 
@@ -110,11 +151,16 @@ def test_read_page_no_markers(_rag_dir: Path) -> None:
         "SOURCE: original=sources/philosophy/a.txt\n\nplain text\nmore",
         encoding="utf-8",
     )
-    result = runner.invoke(app, ["read-page", "sources/philosophy/a.pdf", "1"])
+    result = runner.invoke(app, ["read-page", "--source-file", "sources/philosophy/a.pdf", "--page-no", "1"])
     assert result.exit_code == 0, result.output
     assert result.output == "plain text\nmore\n"
-    result = runner.invoke(app, ["read-page", "sources/philosophy/a.pdf", "2"])
+    result = runner.invoke(app, ["read-page", "--source-file", "sources/philosophy/a.pdf", "--page-no", "2"])
     assert result.exit_code == 1
+
+
+def test_metadata_command_rejects_positional_args(_rag_dir: Path) -> None:
+    result = runner.invoke(app, ["read-page", "sources/philosophy/a.pdf", "2"])
+    assert result.exit_code == 2
 
 
 def _write_pdf(path: Path, pages: int = 1) -> None:
@@ -139,7 +185,7 @@ def test_screenshot_page_pdf(_rag_dir: Path) -> None:
         encoding="utf-8",
     )
     metadata_mod.screenshot_page("sources/philosophy/a.pdf", 2, "shots")
-    out = Path("shots/a.png")  # source basename, .png extension
+    out = Path("shots/a_p2.png")  # source stem + page number
     assert out.is_file()
     with Image.open(out) as image:
         assert image.format == "PNG"
@@ -162,4 +208,51 @@ def test_screenshot_page_rejects_non_pdf(_rag_dir: Path) -> None:
     with pytest.raises(typer.Exit) as excinfo:
         metadata_mod.screenshot_page("sources/philosophy/a.pdf", 1, "shots")
     assert excinfo.value.exit_code == 1
-    assert not Path("shots/a.png").exists()
+    assert not Path("shots/a_p1.png").exists()
+
+
+def _setup_pdf_source(source: Path, pages: int = 2) -> None:
+    source.parent.mkdir(parents=True, exist_ok=True)
+    _write_pdf(source, pages=pages)
+    citation = Path(".citations") / source.relative_to("sources")
+    citation.parent.mkdir(parents=True, exist_ok=True)
+    citation.write_bytes(source.read_bytes())
+    Path(".parses/philosophy/a.md").write_text(
+        f"SOURCE: original={source}; converted={citation}\n\n---Page: 1---\n\nx",
+        encoding="utf-8",
+    )
+
+
+def test_screenshot_page_cli_echoes_path(_rag_dir: Path) -> None:
+    source = Path("sources/philosophy/a.pdf")
+    _setup_pdf_source(source, pages=2)
+    result = runner.invoke(
+        app,
+        ["screenshot-page", "--source-file", str(source), "--page-no", "2", "--output-dir", "shots"],
+    )
+    assert result.exit_code == 0, result.output
+    expected = _rag_dir / "shots" / "a_p2.png"
+    assert result.output.strip() == f"Image put in {expected.resolve()}"
+    assert expected.is_file()
+
+
+def test_screenshot_page_default_output_dir(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    tmp_root = _rag_dir / "tmp"
+    tmp_root.mkdir()
+    monkeypatch.setattr(metadata_mod.tempfile, "gettempdir", lambda: str(tmp_root))
+    source = Path("sources/philosophy/a.pdf")
+    _setup_pdf_source(source, pages=2)
+    result = runner.invoke(app, ["screenshot-page", "--source-file", str(source), "--page-no", "1"])
+    assert result.exit_code == 0, result.output
+    expected = tmp_root / "rag-screenshots" / "a_p1.png"
+    assert result.output.strip() == f"Image put in {expected.resolve()}"
+    assert expected.is_file()
+
+
+def test_screenshot_page_filenames_include_page_no(_rag_dir: Path) -> None:
+    source = Path("sources/philosophy/a.pdf")
+    _setup_pdf_source(source, pages=2)
+    metadata_mod.screenshot_page(str(source), 1, "shots")
+    metadata_mod.screenshot_page(str(source), 2, "shots")
+    assert Path("shots/a_p1.png").is_file()
+    assert Path("shots/a_p2.png").is_file()
