@@ -1222,7 +1222,6 @@ dependencies = [
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "pypdfium2" },
-    { name = "python-dotenv" },
     { name = "tqdm" },
     { name = "typer" },
 ]
@@ -1234,6 +1233,7 @@ dev = [
     { name = "pyright" },
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "python-dotenv" },
     { name = "ruff" },
 ]
 
@@ -1246,7 +1246,6 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },
     { name = "pypdfium2", specifier = ">=4.30.0" },
-    { name = "python-dotenv", specifier = ">=1.2.5" },
     { name = "tqdm", specifier = ">=4.70.2" },
     { name = "typer", specifier = ">=0.32.0" },
 ]
@@ -1258,6 +1257,7 @@ dev = [
     { name = "pyright", specifier = ">=1.1" },
     { name = "pytest", specifier = ">=8" },
     { name = "pytest-cov", specifier = ">=5" },
+    { name = "python-dotenv", specifier = ">=1.2.5" },
     { name = "ruff", specifier = ">=0.6" },
 ]
 
