@@ -17,7 +17,7 @@ from rage.constants import SOURCE_DIR
 
 def is_rag_dir() -> None:
     """Check whether the current directory is a registered RAG directory."""
-    typer.echo(str(Path(SOURCE_DIR).is_dir()))
+    typer.echo(str(Path(SOURCE_DIR).is_dir()).title())
 
 
 app = typer.Typer(help="RAG directory tools.")

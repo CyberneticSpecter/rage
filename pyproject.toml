@@ -37,6 +37,7 @@ dependencies = [
 
 [project.scripts]
 rag = "rage.cli.main:main"
+rag-clean = "rage.cli.clean:main"
 
 [project.urls]
 Homepage = "https://github.com/CyberneticSpecter/rage"
