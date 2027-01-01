@@ -187,8 +187,12 @@ def parse(patterns: list[str]) -> None:
     # convert raw files to be parse ready
     conversions = convert(matched)
 
-    # Parse stage: the parses cache is checked here, and only here.
-    to_parse = [(convert_file, source_file) for convert_file, source_file in conversions.converts if not get_mirror_parse_file(source_file).is_file()]
+    # Parse stage: both mirrors must exist for a file to be considered parsed.
+    to_parse = [
+        (convert_file, source_file)
+        for convert_file, source_file in conversions.converts
+        if not (get_mirror_parse_file(source_file).is_file() and get_mirror_citation_file(source_file).is_file())
+    ]
     parse_failures = _pdfs2mds(to_parse) if to_parse else []
 
     error_flag = False

@@ -348,9 +348,20 @@ def test_parse_skips_already_parsed(_rag_dir: Path, monkeypatch: pytest.MonkeyPa
     Path("sources/a.pdf").touch()
     Path(".parses").mkdir()
     Path(".parses/a.md").touch()
+    Path(".citations").mkdir()
+    Path(".citations/a.pdf").touch()
     calls = _capture(monkeypatch)
     parse_mod.parse(["sources/*.pdf"])
     assert calls == []
+
+
+def test_parse_reparses_when_citation_missing(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    Path("sources/a.pdf").touch()
+    Path(".parses").mkdir()
+    Path(".parses/a.md").touch()
+    calls = _capture(monkeypatch)
+    parse_mod.parse(["sources/*.pdf"])
+    assert calls[0] == [("sources/a.pdf", "sources/a.pdf")]
 
 
 class _Page:
