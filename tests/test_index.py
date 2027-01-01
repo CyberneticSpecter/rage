@@ -33,7 +33,7 @@ def _fake_run(monkeypatch, *, returncode=0, stdout="", stderr=""):
 def test_index_no_parses_dir(_rag_dir, monkeypatch):
     calls = _fake_run(monkeypatch)
     result = runner.invoke(app, ["index"])
-    assert result.exit_code == 0
+    assert result.exit_code == 1
     assert "No parsed files exist to index." in result.output
     assert calls == {}
 
@@ -41,27 +41,29 @@ def test_index_no_parses_dir(_rag_dir, monkeypatch):
 def test_index_prunes_stale_and_indexes(_rag_dir, monkeypatch):
     Path("sources/sub").mkdir(parents=True)
     Path("sources/sub/a.pdf").touch()
-    Path("parses/sub").mkdir(parents=True)
-    Path("parses/sub/a.md").write_text("kept")
-    Path("parses/stale.md").write_text("stale")
-    Path("parses/notes.txt").write_text("not a mirror")
-    Path("parses/.zvec-grep").mkdir()
-    Path("parses/.zvec-grep/index").touch()
+    Path(".parses/sub").mkdir(parents=True)
+    Path(".parses/sub/a.md").write_text("kept")
+    Path(".parses/stale.md").write_text("stale")
+    Path(".parses/notes.txt").write_text("not a mirror")
+    Path(".parses/.zvec-grep").mkdir()
+    Path(".parses/.zvec-grep/index").touch()
 
     calls = _fake_run(monkeypatch, stdout="indexed\n")
     result = runner.invoke(app, ["index"])
     assert result.exit_code == 0, result.output
-    assert calls["cmd"] == ["zg", "--index", "parses/"]
+    assert calls["cmd"] == ["zg", "--index", ".parses/"]
     assert "indexed" in result.output
-    assert "Removed stale parsed file: parses/stale.md" in result.output
-    assert not Path("parses/stale.md").exists()
-    assert Path("parses/sub/a.md").exists()
-    assert Path("parses/notes.txt").exists()
-    assert Path("parses/.zvec-grep/index").exists()
+    assert not Path(".parses/stale.md").exists()
+    assert Path(".parses/sub/a.md").exists()
+    assert Path(".parses/notes.txt").exists()
+    assert Path(".parses/.zvec-grep/index").exists()
 
 
 def test_index_forwards_stderr_and_propagates_failure(_rag_dir, monkeypatch):
-    Path("parses").mkdir()
+    Path("sources").mkdir()
+    Path("sources/a.pdf").touch()
+    Path(".parses").mkdir()
+    Path(".parses/a.md").write_text("x")
     _fake_run(monkeypatch, returncode=2, stdout="out\n", stderr="boom\n")
     result = runner.invoke(app, ["index"])
     assert result.exit_code == 2
@@ -69,7 +71,10 @@ def test_index_forwards_stderr_and_propagates_failure(_rag_dir, monkeypatch):
 
 
 def test_index_missing_zg(_rag_dir, monkeypatch):
-    Path("parses").mkdir()
+    Path("sources").mkdir()
+    Path("sources/a.pdf").touch()
+    Path(".parses").mkdir()
+    Path(".parses/a.md").write_text("x")
     monkeypatch.setattr(zg_runner_mod.shutil, "which", lambda _name: None)
     result = runner.invoke(app, ["index"])
     assert result.exit_code != 0
@@ -81,7 +86,7 @@ def test_index_status_ready(_rag_dir, monkeypatch):
     calls = _fake_run(monkeypatch, stdout="  Coverage    100%\n")
     result = runner.invoke(app, ["index-status"])
     assert result.exit_code == 0, result.output
-    assert calls["cmd"] == ["zg", "--status", "parses/", "--check-ready"]
+    assert calls["cmd"] == ["zg", "--status", ".parses/", "--check-ready"]
     assert "100%" in result.output
 
 

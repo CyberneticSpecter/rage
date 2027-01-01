@@ -221,7 +221,7 @@ def test_parse_copies_text_to_md_mirror(_rag_dir, monkeypatch):
     Path("sources/notes.txt").write_text("hello text", encoding="utf-8")
     calls = _capture(monkeypatch)
     parse_mod.parse(["sources/*"])
-    assert Path("parses/notes.md").read_text(encoding="utf-8") == ("SOURCE: original=sources/notes.txt\n\n---Page: 1---\n\nhello text")
+    assert Path(".parses/notes.md").read_text(encoding="utf-8") == ("SOURCE: original=sources/notes.txt\n\n---Page: 1---\n\nhello text")
     assert calls == []
 
 
@@ -234,11 +234,11 @@ def test_parse_reports_unsupported(_rag_dir, monkeypatch):
 
 
 def test_conversion_cache_checked_independently(_rag_dir, monkeypatch):
-    # parses/ mirror exists but conversions/ does not: conversion is still
+    # .parses/ mirror exists but .conversions/ does not: conversion is still
     # regenerated, while the parse stage skips the file.
     Path("sources/doc.docx").touch()
-    Path("parses").mkdir()
-    Path("parses/doc.md").touch()
+    Path(".parses").mkdir()
+    Path(".parses/doc.md").touch()
     converted = []
 
     def fake_office(jobs):
@@ -251,13 +251,13 @@ def test_conversion_cache_checked_independently(_rag_dir, monkeypatch):
     monkeypatch.setattr("rage.convert.office_batch_to_pdf", fake_office)
     monkeypatch.setattr(parse_mod, "_pdfs2mds", lambda _files: [])
     parse_mod.parse(["sources/*"])
-    assert converted == [("sources/doc.docx", "conversions/doc.pdf")]
+    assert converted == [("sources/doc.docx", ".conversions/doc.pdf")]
 
 
 def test_conversion_cache_reused(_rag_dir, monkeypatch):
     Path("sources/doc.docx").touch()
-    Path("conversions").mkdir()
-    Path("conversions/doc.pdf").touch()
+    Path(".conversions").mkdir()
+    Path(".conversions/doc.pdf").touch()
     calls = _capture(monkeypatch)
 
     def fail_if_called(_jobs):
@@ -265,7 +265,7 @@ def test_conversion_cache_reused(_rag_dir, monkeypatch):
 
     monkeypatch.setattr("rage.convert.office_batch_to_pdf", fail_if_called)
     parse_mod.parse(["sources/*"])
-    assert calls[0] == [("conversions/doc.pdf", "sources/doc.docx")]
+    assert calls[0] == [(".conversions/doc.pdf", "sources/doc.docx")]
 
 
 def test_conversion_failure_does_not_abort(_rag_dir, monkeypatch):
@@ -284,8 +284,8 @@ def test_conversion_failure_does_not_abort(_rag_dir, monkeypatch):
 
 def test_parse_skips_already_parsed(_rag_dir, monkeypatch):
     Path("sources/a.pdf").touch()
-    Path("parses").mkdir()
-    Path("parses/a.md").touch()
+    Path(".parses").mkdir()
+    Path(".parses/a.md").touch()
     calls = _capture(monkeypatch)
     parse_mod.parse(["sources/*.pdf"])
     assert calls == []
@@ -303,8 +303,8 @@ def test_pdf2md_writes_atomically(_rag_dir, monkeypatch):
 
     monkeypatch.setattr(parse_mod, "_conv", FakeConverter())
     parse_mod._pdf2md("sources/a.pdf", "sources/a.pdf")
-    assert Path("parses/a.md").read_text(encoding="utf-8") == ("SOURCE: original=sources/a.pdf\n\n---Page: 1---\n\nhello")
-    assert not list(Path("parses").glob("*.tmp"))
+    assert Path(".parses/a.md").read_text(encoding="utf-8") == ("SOURCE: original=sources/a.pdf\n\n---Page: 1---\n\nhello")
+    assert not list(Path(".parses").glob("*.tmp"))
 
 
 def test_pdf2md_leaves_no_partial_output_on_failure(_rag_dir, monkeypatch):
@@ -316,8 +316,8 @@ def test_pdf2md_leaves_no_partial_output_on_failure(_rag_dir, monkeypatch):
     monkeypatch.setattr(parse_mod, "_conv", FailingConverter())
     with pytest.raises(RuntimeError, match="boom"):
         parse_mod._pdf2md("sources/a.pdf", "sources/a.pdf")
-    assert not Path("parses/a.md").exists()
-    assert not list(Path("parses").glob("*.tmp"))
+    assert not Path(".parses/a.md").exists()
+    assert not list(Path(".parses").glob("*.tmp"))
 
 
 def test_calibre_to_pdf_is_serial_and_collects_failures(monkeypatch):
@@ -384,7 +384,7 @@ def test_convert_html_shows_progress(tmp_path, monkeypatch):
     Path("sources").mkdir()
     Path("sources/page.html").touch()
     result = convert_mod._convert(["sources/page.html"], {"sources/page.html": FileDecision.HTML})
-    assert result.converts == [("conversions/page.pdf", "sources/page.html")]
+    assert result.converts == [(".conversions/page.pdf", "sources/page.html")]
     assert fake.calls == [{"desc": "HTML converting ", "disable": False}]
 
 

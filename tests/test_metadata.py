@@ -13,7 +13,7 @@ runner = CliRunner()
 
 MIRROR = "\n".join(
     [
-        "SOURCE: original=sources/philosophy/a.pdf; converted=conversions/philosophy/a.pdf",
+        "SOURCE: original=sources/philosophy/a.pdf; converted=.conversions/philosophy/a.pdf",
         "",
         "---Page: 1---",
         "",
@@ -31,7 +31,7 @@ MIRROR = "\n".join(
 def _rag_dir(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     Path(".rag").touch()
-    mirror = Path("parses/philosophy")
+    mirror = Path(".parses/philosophy")
     mirror.mkdir(parents=True)
     (mirror / "a.md").write_text(MIRROR, encoding="utf-8")
     return tmp_path
@@ -59,12 +59,12 @@ def test_page_at_scans_backwards():
 
 def test_inject_url_source(_rag_dir):
     metadata_mod.inject_url_source("sources/philosophy/a.pdf", "https://example.org/a")
-    lines = Path("parses/philosophy/a.md").read_text(encoding="utf-8").splitlines()
-    assert lines[0] == ("SOURCE: original=sources/philosophy/a.pdf; converted=conversions/philosophy/a.pdf; url=https://example.org/a")
+    lines = Path(".parses/philosophy/a.md").read_text(encoding="utf-8").splitlines()
+    assert lines[0] == ("SOURCE: original=sources/philosophy/a.pdf; converted=.conversions/philosophy/a.pdf; url=https://example.org/a")
     assert lines[1:] == MIRROR.splitlines()[1:]
     # Re-injecting replaces the value instead of duplicating the field.
     metadata_mod.inject_url_source("sources/philosophy/a.pdf", "https://example.org/b")
-    assert Path("parses/philosophy/a.md").read_text(encoding="utf-8").splitlines()[0].endswith("; url=https://example.org/b")
+    assert Path(".parses/philosophy/a.md").read_text(encoding="utf-8").splitlines()[0].endswith("; url=https://example.org/b")
 
 
 def test_inject_url_source_missing_mirror(_rag_dir):
@@ -77,13 +77,13 @@ def test_get_retrieval_metadata(_rag_dir, capsys):
     meta = metadata_mod.get_retrieval_metadata("sources/philosophy/a.pdf", 3, 8)
     assert (meta.page_start, meta.page_end) == (1, 2)
     assert meta.source_path == "sources/philosophy/a.pdf"
-    assert meta.citation_path == "conversions/philosophy/a.pdf"
+    assert meta.citation_path == ".conversions/philosophy/a.pdf"
     assert meta.url == "https://example.org/a"
     assert json.loads(capsys.readouterr().out)["page_end"] == 2
 
 
 def test_get_retrieval_metadata_no_conversion_or_url(_rag_dir):
-    Path("parses/philosophy/a.md").write_text(
+    Path(".parses/philosophy/a.md").write_text(
         "SOURCE: original=sources/philosophy/a.pdf\n\n---Page: 1---\n\nx",
         encoding="utf-8",
     )
@@ -105,7 +105,7 @@ def test_read_page_not_found(_rag_dir):
 
 
 def test_read_page_no_markers(_rag_dir):
-    Path("parses/philosophy/a.md").write_text(
+    Path(".parses/philosophy/a.md").write_text(
         "SOURCE: original=sources/philosophy/a.txt\n\nplain text\nmore",
         encoding="utf-8",
     )
@@ -130,7 +130,7 @@ def test_screenshot_page_pdf(_rag_dir):
     source = Path("sources/philosophy/a.pdf")
     source.parent.mkdir(parents=True, exist_ok=True)
     _write_pdf(source, pages=2)
-    Path("parses/philosophy/a.md").write_text(
+    Path(".parses/philosophy/a.md").write_text(
         "SOURCE: original=sources/philosophy/a.pdf\n\n---Page: 1---\n\nx",
         encoding="utf-8",
     )
@@ -148,7 +148,7 @@ def test_screenshot_page_rejects_non_pdf(_rag_dir):
     source = Path("sources/philosophy/a.pdf")
     source.parent.mkdir(parents=True, exist_ok=True)
     Image.new("L", (8, 6), 200).save(source, format="PNG")  # bytes are an image
-    Path("parses/philosophy/a.md").write_text(
+    Path(".parses/philosophy/a.md").write_text(
         "SOURCE: original=sources/philosophy/a.pdf\n\n---Page: 1---\n\nx",
         encoding="utf-8",
     )
