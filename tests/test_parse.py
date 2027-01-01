@@ -1,7 +1,10 @@
+# pyright: reportPrivateUsage=false
 import glob
 import shutil
 import subprocess
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
+from typing import Any, TypeVar
 
 import pytest
 import typer
@@ -11,9 +14,10 @@ import rage.convert as convert_mod
 from rage.file_classify import FileDecision, file_classify
 
 _REAL_ZG_FILE_LIST = parse_mod._zg_file_list
+_T = TypeVar("_T")
 
 
-def _fake_zg_file_list(rel_patterns):
+def _fake_zg_file_list(rel_patterns: list[str]) -> list[str]:
     """Glob-backed stand-in for `zg --rg --files` (simple patterns only).
 
     Applies include/negate rules in order, last-match-wins, like globset.
@@ -34,7 +38,7 @@ def _fake_zg_file_list(rel_patterns):
 
 
 @pytest.fixture
-def _rag_dir(tmp_path, monkeypatch):
+def _rag_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.chdir(tmp_path)
     Path(".rag").touch()
     Path("sources").mkdir()
@@ -42,17 +46,22 @@ def _rag_dir(tmp_path, monkeypatch):
     return tmp_path
 
 
-def _capture(monkeypatch, result=()):
+def _capture(monkeypatch: pytest.MonkeyPatch, result: Sequence[str] = ()) -> list[list[tuple[str, str]]]:
     calls: list[list[tuple[str, str]]] = []
-    monkeypatch.setattr(parse_mod, "_pdfs2mds", lambda files: calls.append(list(files)) or list(result))
+
+    def fake_pdfs2mds(files: list[tuple[str, str]]) -> list[str]:
+        calls.append(list(files))
+        return list(result)
+
+    monkeypatch.setattr(parse_mod, "_pdfs2mds", fake_pdfs2mds)
     return calls
 
 
-def test_init_worker_passes_initargs(monkeypatch):
-    seen = {}
+def test_init_worker_passes_initargs(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: dict[str, Any] = {}
 
     class FakeConverter:
-        def __init__(self, model_dir, threads):
+        def __init__(self, model_dir: str, threads: int) -> None:
             seen["model_dir"] = model_dir
             seen["threads"] = threads
 
@@ -61,7 +70,7 @@ def test_init_worker_passes_initargs(monkeypatch):
     assert seen == {"model_dir": "/models", "threads": 2}
 
 
-def test_parse_rejects_pattern_outside_sources(_rag_dir):
+def test_parse_rejects_pattern_outside_sources(_rag_dir: Path) -> None:
     with pytest.raises(ValueError, match="must begin with"):
         parse_mod.parse(["*.pdf"])
     with pytest.raises(ValueError, match="must begin with"):
@@ -78,15 +87,15 @@ def test_parse_rejects_pattern_outside_sources(_rag_dir):
         parse_mod.parse(["!sources/../*.pdf"])
 
 
-def test_collect_empty_patterns(_rag_dir):
+def test_collect_empty_patterns(_rag_dir: Path) -> None:
     assert parse_mod._collect([]) == []
 
 
-def test_collect_passes_negation_through_to_zg(_rag_dir, monkeypatch):
+def test_collect_passes_negation_through_to_zg(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("sources/a.pdf").touch()
-    seen = {}
+    seen: dict[str, list[str]] = {}
 
-    def fake(rel_patterns):
+    def fake(rel_patterns: list[str]) -> list[str]:
         seen["rel_patterns"] = rel_patterns
         return ["a.pdf"]
 
@@ -95,20 +104,29 @@ def test_collect_passes_negation_through_to_zg(_rag_dir, monkeypatch):
     assert seen["rel_patterns"] == ["**", "!history/**"]
 
 
-def _fake_run(monkeypatch, *, returncode=0, stdout=b"", stderr=b""):
-    calls = {}
+def _fake_run(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    returncode: int = 0,
+    stdout: bytes = b"",
+    stderr: bytes = b"",
+) -> dict[str, Any]:
+    calls: dict[str, Any] = {}
 
-    def fake_run(cmd, **kwargs):
+    def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
         calls["cmd"] = cmd
         calls["kwargs"] = kwargs
         return subprocess.CompletedProcess(cmd, returncode, stdout, stderr)
 
-    monkeypatch.setattr(parse_mod.shutil, "which", lambda _name: "/usr/bin/zg")
+    def fake_which(_name: str) -> str:
+        return "/usr/bin/zg"
+
+    monkeypatch.setattr(parse_mod.shutil, "which", fake_which)
     monkeypatch.setattr(parse_mod.subprocess, "run", fake_run)
     return calls
 
 
-def test_zg_file_list_builds_command_and_parses_nul(_rag_dir, monkeypatch):
+def test_zg_file_list_builds_command_and_parses_nul(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(parse_mod, "_zg_file_list", _REAL_ZG_FILE_LIST)
     calls = _fake_run(monkeypatch, stdout=b"./a.pdf\0sub/b.pdf\0")
     assert parse_mod._zg_file_list(["**/*.pdf", "!history/**"]) == [
@@ -130,28 +148,32 @@ def test_zg_file_list_builds_command_and_parses_nul(_rag_dir, monkeypatch):
     assert calls["kwargs"]["capture_output"] is True
 
 
-def test_zg_file_list_no_matches_is_empty(_rag_dir, monkeypatch):
+def test_zg_file_list_no_matches_is_empty(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(parse_mod, "_zg_file_list", _REAL_ZG_FILE_LIST)
     _fake_run(monkeypatch, returncode=1)
     assert parse_mod._zg_file_list(["nope/*"]) == []
 
 
-def test_zg_file_list_discovery_error_raises(_rag_dir, monkeypatch):
+def test_zg_file_list_discovery_error_raises(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(parse_mod, "_zg_file_list", _REAL_ZG_FILE_LIST)
     _fake_run(monkeypatch, returncode=2, stderr=b"boom\n")
     with pytest.raises(RuntimeError, match=r"failed \(2\): boom"):
         parse_mod._zg_file_list(["**"])
 
 
-def test_zg_file_list_missing_binary(_rag_dir, monkeypatch):
+def test_zg_file_list_missing_binary(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(parse_mod, "_zg_file_list", _REAL_ZG_FILE_LIST)
-    monkeypatch.setattr(parse_mod.shutil, "which", lambda _name: None)
+
+    def fake_which(_name: str) -> None:
+        return None
+
+    monkeypatch.setattr(parse_mod.shutil, "which", fake_which)
     with pytest.raises(RuntimeError, match="zg not found"):
         parse_mod._zg_file_list(["**"])
 
 
 @pytest.mark.skipif(shutil.which("zg") is None, reason="zg not installed")
-def test_parse_braces_and_negation_with_real_zg(_rag_dir, monkeypatch):
+def test_parse_braces_and_negation_with_real_zg(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("sources/philosophy/sub").mkdir(parents=True)
     Path("sources/philosophy/a.pdf").touch()
     Path("sources/philosophy/sub/d.pdf").touch()
@@ -168,7 +190,7 @@ def test_parse_braces_and_negation_with_real_zg(_rag_dir, monkeypatch):
     ]
 
 
-def test_parse_collects_recursive_pdfs(_rag_dir, monkeypatch):
+def test_parse_collects_recursive_pdfs(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("sources/sub").mkdir()
     Path("sources/sub/a.pdf").touch()
     Path("sources/b.pdf").touch()
@@ -181,7 +203,7 @@ def test_parse_collects_recursive_pdfs(_rag_dir, monkeypatch):
     ]
 
 
-def test_parse_skips_symlink_resolving_outside_sources(_rag_dir, monkeypatch, tmp_path):
+def test_parse_skips_symlink_resolving_outside_sources(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     outside = tmp_path / "outside.pdf"
     outside.touch()
     Path("sources/real.pdf").touch()
@@ -191,14 +213,14 @@ def test_parse_skips_symlink_resolving_outside_sources(_rag_dir, monkeypatch, tm
     assert calls[0] == [("sources/real.pdf", "sources/real.pdf")]
 
 
-def test_parse_collects_images_as_direct(_rag_dir, monkeypatch):
+def test_parse_collects_images_as_direct(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("sources/pic.png").touch()
     calls = _capture(monkeypatch)
     parse_mod.parse(["sources/*"])
     assert calls[0] == [("sources/pic.png", "sources/pic.png")]
 
 
-def test_classify_precedence(_rag_dir):
+def test_classify_precedence(_rag_dir: Path) -> None:
     Path("sources/real.pdf").write_bytes(b"%PDF-1.7")
     Path("sources/disguised.bin").write_bytes(b"%PDF-1.7")
     Path("sources/pic.png").touch()
@@ -217,7 +239,7 @@ def test_classify_precedence(_rag_dir):
     assert file_classify("sources/blob.xyz") == FileDecision.UNSUPPORTED
 
 
-def test_parse_copies_text_to_md_mirror(_rag_dir, monkeypatch):
+def test_parse_copies_text_to_md_mirror(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("sources/notes.txt").write_text("hello text", encoding="utf-8")
     calls = _capture(monkeypatch)
     parse_mod.parse(["sources/*"])
@@ -225,7 +247,7 @@ def test_parse_copies_text_to_md_mirror(_rag_dir, monkeypatch):
     assert calls == []
 
 
-def test_parse_reports_unsupported(_rag_dir, monkeypatch):
+def test_parse_reports_unsupported(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("sources/blob.xyz").touch()
     _capture(monkeypatch)
     with pytest.raises(typer.Exit) as excinfo:
@@ -233,34 +255,37 @@ def test_parse_reports_unsupported(_rag_dir, monkeypatch):
     assert excinfo.value.exit_code == 1
 
 
-def test_conversion_cache_checked_independently(_rag_dir, monkeypatch):
+def test_conversion_cache_checked_independently(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # .parses/ mirror exists but .conversions/ does not: conversion is still
     # regenerated, while the parse stage skips the file.
     Path("sources/doc.docx").touch()
     Path(".parses").mkdir()
     Path(".parses/doc.md").touch()
-    converted = []
+    converted: list[tuple[str, str]] = []
 
-    def fake_office(jobs):
+    def fake_office(jobs: list[tuple[str, str]]) -> list[str]:
         converted.extend(jobs)
         for _input, output in jobs:
             Path(output).parent.mkdir(parents=True, exist_ok=True)
             Path(output).touch()
         return []
 
+    def fake_pdfs2mds(_files: list[tuple[str, str]]) -> list[str]:
+        return []
+
     monkeypatch.setattr("rage.convert.office_batch_to_pdf", fake_office)
-    monkeypatch.setattr(parse_mod, "_pdfs2mds", lambda _files: [])
+    monkeypatch.setattr(parse_mod, "_pdfs2mds", fake_pdfs2mds)
     parse_mod.parse(["sources/*"])
     assert converted == [("sources/doc.docx", ".conversions/doc.pdf")]
 
 
-def test_conversion_cache_reused(_rag_dir, monkeypatch):
+def test_conversion_cache_reused(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("sources/doc.docx").touch()
     Path(".conversions").mkdir()
     Path(".conversions/doc.pdf").touch()
     calls = _capture(monkeypatch)
 
-    def fail_if_called(_jobs):
+    def fail_if_called(_jobs: list[tuple[str, str]]) -> list[str]:
         raise AssertionError("office conversion should be cached")
 
     monkeypatch.setattr("rage.convert.office_batch_to_pdf", fail_if_called)
@@ -268,21 +293,22 @@ def test_conversion_cache_reused(_rag_dir, monkeypatch):
     assert calls[0] == [(".conversions/doc.pdf", "sources/doc.docx")]
 
 
-def test_conversion_failure_does_not_abort(_rag_dir, monkeypatch):
+def test_conversion_failure_does_not_abort(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("sources/doc.docx").touch()
     Path("sources/ok.pdf").touch()
     calls = _capture(monkeypatch)
-    monkeypatch.setattr(
-        "rage.convert.office_batch_to_pdf",
-        lambda _jobs: ["sources/doc.docx: soffice exploded"],
-    )
+
+    def fake_office(_jobs: list[tuple[str, str]]) -> list[str]:
+        return ["sources/doc.docx: soffice exploded"]
+
+    monkeypatch.setattr("rage.convert.office_batch_to_pdf", fake_office)
     with pytest.raises(typer.Exit) as excinfo:
         parse_mod.parse(["sources/*"])
     assert excinfo.value.exit_code == 1
     assert calls[0] == [("sources/ok.pdf", "sources/ok.pdf")]
 
 
-def test_parse_skips_already_parsed(_rag_dir, monkeypatch):
+def test_parse_skips_already_parsed(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("sources/a.pdf").touch()
     Path(".parses").mkdir()
     Path(".parses/a.md").touch()
@@ -292,13 +318,13 @@ def test_parse_skips_already_parsed(_rag_dir, monkeypatch):
 
 
 class _Page:
-    def __init__(self, markdown):
+    def __init__(self, markdown: str) -> None:
         self.markdown = markdown
 
 
-def test_pdf2md_writes_atomically(_rag_dir, monkeypatch):
+def test_pdf2md_writes_atomically(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     class FakeConverter:
-        def convert(self, _file):
+        def convert(self, _file: str) -> Iterator[tuple[int, _Page]]:
             yield 0, _Page("hello")
 
     monkeypatch.setattr(parse_mod, "_conv", FakeConverter())
@@ -307,9 +333,9 @@ def test_pdf2md_writes_atomically(_rag_dir, monkeypatch):
     assert not list(Path(".parses").glob("*.tmp"))
 
 
-def test_pdf2md_leaves_no_partial_output_on_failure(_rag_dir, monkeypatch):
+def test_pdf2md_leaves_no_partial_output_on_failure(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     class FailingConverter:
-        def convert(self, _file):
+        def convert(self, _file: str) -> Iterator[tuple[int, _Page]]:
             yield 0, _Page("first")
             raise RuntimeError("boom")
 
@@ -320,10 +346,10 @@ def test_pdf2md_leaves_no_partial_output_on_failure(_rag_dir, monkeypatch):
     assert not list(Path(".parses").glob("*.tmp"))
 
 
-def test_calibre_to_pdf_is_serial_and_collects_failures(monkeypatch):
+def test_calibre_to_pdf_is_serial_and_collects_failures(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[tuple[str, str]] = []
 
-    def fake_calibre_one(job):
+    def fake_calibre_one(job: tuple[str, str]) -> None:
         seen.append(job)
         if job[0] == "b.epub":
             raise RuntimeError("segfault")
@@ -337,27 +363,31 @@ def test_calibre_to_pdf_is_serial_and_collects_failures(monkeypatch):
 class _FakeTqdm:
     """Records tqdm calls and yields the iterable unchanged."""
 
-    def __init__(self):
-        self.calls: list[dict] = []
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
 
-    def __call__(self, iterable, **kwargs):
+    def __call__(self, iterable: Iterable[_T], **kwargs: Any) -> Iterator[_T]:
         self.calls.append(kwargs)
         return iter(iterable)
 
 
-def test_calibre_to_pdf_shows_progress(monkeypatch):
+def test_calibre_to_pdf_shows_progress(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = _FakeTqdm()
     monkeypatch.setattr(convert_mod, "tqdm", fake)
-    monkeypatch.setattr(convert_mod, "_calibre_one", lambda _job: None)
+
+    def fake_calibre_one(_job: tuple[str, str]) -> None:
+        pass
+
+    monkeypatch.setattr(convert_mod, "_calibre_one", fake_calibre_one)
     convert_mod.calibre_to_pdf([("a.epub", "a.pdf")])
     assert fake.calls == [{"desc": "CALIBRE converting ", "disable": False}]
 
 
-def test_office_batch_to_pdf_shows_progress(tmp_path, monkeypatch):
+def test_office_batch_to_pdf_shows_progress(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     fake = _FakeTqdm()
     monkeypatch.setattr(convert_mod, "tqdm", fake)
 
-    def fake_office_one(input_files, outdir):
+    def fake_office_one(input_files: list[str], outdir: str) -> None:
         for input_file in input_files:
             Path(outdir, Path(input_file).stem + ".pdf").touch()
 
@@ -370,13 +400,17 @@ def test_office_batch_to_pdf_shows_progress(tmp_path, monkeypatch):
     assert fake.calls == [{"desc": "Office converting ", "disable": False}]
 
 
-def test_convert_html_shows_progress(tmp_path, monkeypatch):
+def test_convert_html_shows_progress(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     fake = _FakeTqdm()
     monkeypatch.setattr(convert_mod, "tqdm", fake)
-    monkeypatch.setattr("shutil.which", lambda _tool: "/bin/true")
 
-    def fake_html_to_pdf(_input, output):
+    def fake_which(_tool: str) -> str:
+        return "/bin/true"
+
+    monkeypatch.setattr("shutil.which", fake_which)
+
+    def fake_html_to_pdf(_input: str, output: str) -> None:
         Path(output).parent.mkdir(parents=True, exist_ok=True)
         Path(output).touch()
 
@@ -388,7 +422,7 @@ def test_convert_html_shows_progress(tmp_path, monkeypatch):
     assert fake.calls == [{"desc": "HTML converting ", "disable": False}]
 
 
-def test_parse_exits_nonzero_on_failures(_rag_dir, monkeypatch):
+def test_parse_exits_nonzero_on_failures(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("sources/a.pdf").touch()
     _capture(monkeypatch, result=["sources/a.pdf: boom"])
     with pytest.raises(typer.Exit) as excinfo:

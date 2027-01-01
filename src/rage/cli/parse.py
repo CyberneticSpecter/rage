@@ -41,9 +41,9 @@ def _pdf2md(convert_file: str, source_file: str) -> None:
     else:
         source_data = f"SOURCE: original={source_file}\n"
     out_md: list[str] = [source_data]
-    for index, page in _conv.convert(convert_file):
+    for index, page in _conv.convert(convert_file):  # type: ignore[reportUnknownMemberType, reportUnknownVariableType]
         out_md.append(f"---Page: {index + 1}---\n")
-        out_md.append(page.markdown)
+        out_md.append(page.markdown)  # type: ignore[reportUnknownMemberType, reportUnknownArgumentType]
 
     md_path = get_mirror_parse_file(source_file)
     atomic_write(md_path, "\n".join(out_md))

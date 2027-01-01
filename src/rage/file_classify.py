@@ -99,7 +99,7 @@ def file_classify(file: str) -> FileDecision:
     if suffix == ".pdf":
         return FileDecision.DIRECT
     try:
-        guess = filetype.guess(file)
+        guess = filetype.guess(file)  # type: ignore[reportUnknownMemberType]
     except Exception:  # unreadable file: fall through to the extension
         guess = None
     if guess is not None:
@@ -108,7 +108,7 @@ def file_classify(file: str) -> FileDecision:
             return FileDecision.PDF_COPY
         if (decision := _ext_to_file_decision(ext)) is not None:
             return decision
-        if guess.mime.startswith("image/"):
+        if guess.mime.startswith("image/"):  # type: ignore[reportUnknownMemberType]
             return FileDecision.DIRECT
         if guess.mime == "text/html":
             return FileDecision.HTML

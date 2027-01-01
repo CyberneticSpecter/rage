@@ -1,3 +1,4 @@
+# pyright: reportPrivateUsage=false
 import json
 from pathlib import Path
 
@@ -28,7 +29,7 @@ MIRROR = "\n".join(
 
 
 @pytest.fixture
-def _rag_dir(tmp_path, monkeypatch):
+def _rag_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.chdir(tmp_path)
     Path(".rag").touch()
     mirror = Path(".parses/philosophy")
@@ -37,7 +38,7 @@ def _rag_dir(tmp_path, monkeypatch):
     return tmp_path
 
 
-def test_page_at_scans_backwards():
+def test_page_at_scans_backwards() -> None:
     lines = [
         "SOURCE: original=sources/a.pdf",
         "",
@@ -57,7 +58,7 @@ def test_page_at_scans_backwards():
     assert metadata_mod._page_at([], 1) == 1
 
 
-def test_inject_url_source(_rag_dir):
+def test_inject_url_source(_rag_dir: Path) -> None:
     metadata_mod.inject_url_source("sources/philosophy/a.pdf", "https://example.org/a")
     lines = Path(".parses/philosophy/a.md").read_text(encoding="utf-8").splitlines()
     assert lines[0] == ("SOURCE: original=sources/philosophy/a.pdf; converted=.conversions/philosophy/a.pdf; url=https://example.org/a")
@@ -67,12 +68,12 @@ def test_inject_url_source(_rag_dir):
     assert Path(".parses/philosophy/a.md").read_text(encoding="utf-8").splitlines()[0].endswith("; url=https://example.org/b")
 
 
-def test_inject_url_source_missing_mirror(_rag_dir):
+def test_inject_url_source_missing_mirror(_rag_dir: Path) -> None:
     with pytest.raises(FileNotFoundError):
         metadata_mod.inject_url_source("sources/nope.pdf", "https://example.org")
 
 
-def test_get_retrieval_metadata(_rag_dir, capsys):
+def test_get_retrieval_metadata(_rag_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
     metadata_mod.inject_url_source("sources/philosophy/a.pdf", "https://example.org/a")
     meta = metadata_mod.get_retrieval_metadata("sources/philosophy/a.pdf", 3, 8)
     assert (meta.page_start, meta.page_end) == (1, 2)
@@ -82,7 +83,7 @@ def test_get_retrieval_metadata(_rag_dir, capsys):
     assert json.loads(capsys.readouterr().out)["page_end"] == 2
 
 
-def test_get_retrieval_metadata_no_conversion_or_url(_rag_dir):
+def test_get_retrieval_metadata_no_conversion_or_url(_rag_dir: Path) -> None:
     Path(".parses/philosophy/a.md").write_text(
         "SOURCE: original=sources/philosophy/a.pdf\n\n---Page: 1---\n\nx",
         encoding="utf-8",
@@ -92,19 +93,19 @@ def test_get_retrieval_metadata_no_conversion_or_url(_rag_dir):
     assert meta.url is None
 
 
-def test_read_page(_rag_dir):
+def test_read_page(_rag_dir: Path) -> None:
     result = runner.invoke(app, ["read-page", "sources/philosophy/a.pdf", "2"])
     assert result.exit_code == 0, result.output
     assert result.output == "second page line\ntail\n"
 
 
-def test_read_page_not_found(_rag_dir):
+def test_read_page_not_found(_rag_dir: Path) -> None:
     result = runner.invoke(app, ["read-page", "sources/philosophy/a.pdf", "3"])
     assert result.exit_code == 1
     assert "page not found" in result.output
 
 
-def test_read_page_no_markers(_rag_dir):
+def test_read_page_no_markers(_rag_dir: Path) -> None:
     Path(".parses/philosophy/a.md").write_text(
         "SOURCE: original=sources/philosophy/a.txt\n\nplain text\nmore",
         encoding="utf-8",
@@ -121,12 +122,12 @@ def _write_pdf(path: Path, pages: int = 1) -> None:
 
     doc = pdfium.PdfDocument.new()
     for _ in range(pages):
-        doc.new_page(612, 792)
-    doc.save(str(path))
+        doc.new_page(612, 792)  # type: ignore[reportUnknownMemberType]
+    doc.save(str(path))  # type: ignore[reportUnknownMemberType]
     doc.close()
 
 
-def test_screenshot_page_pdf(_rag_dir):
+def test_screenshot_page_pdf(_rag_dir: Path) -> None:
     source = Path("sources/philosophy/a.pdf")
     source.parent.mkdir(parents=True, exist_ok=True)
     _write_pdf(source, pages=2)
@@ -144,7 +145,7 @@ def test_screenshot_page_pdf(_rag_dir):
     assert excinfo.value.exit_code == 1
 
 
-def test_screenshot_page_rejects_non_pdf(_rag_dir):
+def test_screenshot_page_rejects_non_pdf(_rag_dir: Path) -> None:
     source = Path("sources/philosophy/a.pdf")
     source.parent.mkdir(parents=True, exist_ok=True)
     Image.new("L", (8, 6), 200).save(source, format="PNG")  # bytes are an image
