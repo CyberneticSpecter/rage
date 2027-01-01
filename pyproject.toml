@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "rage"
 dynamic = ["version"]
-description = "TODO: one-line description of rage."
+description = "CLI for RAG tools for agents and maybe humans."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
