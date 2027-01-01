@@ -4,59 +4,40 @@ from pathlib import Path
 
 import typer
 
-from rage.constants import PARSE_DIR, SOURCE_DIR
-from rage.mirror import get_mirror_parse_file
+from rage.constants import PARSE_DIR
+from rage.mirror import prune_stale_conversions, prune_stale_parses
 from rage.zg_runner import run_zg
 
 
-def _prune_stale_parses() -> None:
-    """Delete ``.md`` mirrors under ``parses/`` with no ``sources/`` counterpart.
-
-    ``parse`` ensures every relevant ``sources/`` file has a mirror in
-    ``parses/``; this ensures no stale mirror remains for a ``sources/``
-    file that no longer exists. Only ``.md`` files are considered, so
-    ``zg``'s own state (``parses/.zvec-grep/``) and any other files are
-    left untouched.
-    """
-    allowed = {
-        get_mirror_parse_file(str(source_file))
-        for source_file in Path(SOURCE_DIR).rglob("*")
-        if source_file.is_file()
-    }
-    for parsed_file in Path(PARSE_DIR).rglob("*.md"):
-        if parsed_file not in allowed:
-            parsed_file.unlink()
-            typer.echo(f"Removed stale parsed file: {parsed_file}")
-
-
 def index() -> None:
-    """Prune stale parsed files, then build/update the ``zg`` index of ``parses/``.
+    """Clean stale parsed/converted files and creates zvec index.
+
+    Necessary to make the RAG directory search-ready.
 
     Raises:
-        ValueError: if working directory is not registered as a RAG directory
-            (missing ``.rag`` file).
+        typer.Exit: if no file to index.
         RuntimeError: if ``zg`` is missing from PATH.
         typer.Exit: with ``zg``'s exit code if indexing fails.
 
     """
+    prune_stale_parses()
+    prune_stale_conversions()
+    no_file_err = "No parsed files exist to index."
     if not Path(PARSE_DIR).is_dir():
-        typer.echo("No parsed files exist to index.")
-        return
-    _prune_stale_parses()
+        typer.echo(no_file_err)
+        raise typer.Exit(1)
+    if len(list(Path(PARSE_DIR).rglob("*.md"))) == 0:
+        typer.echo(no_file_err)
+        raise typer.Exit(1)
     returncode = run_zg(["--index", PARSE_DIR])
     if returncode != 0:
         raise typer.Exit(code=returncode)
 
 
 def index_status() -> None:
-    """Show ``zg`` index status for ``parses/``, failing unless the index is ready.
-
-    Forwards ``zg --status --check-ready`` output; exits with ``zg``'s
-    exit code, so a non-ready index exits non-zero.
+    """Show the zvec-index status of the RAG directory.
 
     Raises:
-        ValueError: if working directory is not registered as a RAG directory
-            (missing ``.rag`` file).
         RuntimeError: if ``zg`` is missing from PATH.
         typer.Exit: with ``zg``'s exit code if the index is not ready.
 

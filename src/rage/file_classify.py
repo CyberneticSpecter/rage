@@ -12,7 +12,7 @@ class FileDecision(StrEnum):
     DIRECT = auto()  # PDF or image: myna-ocr reads it as-is
     PDF_COPY = auto()  # PDF content under a non-.pdf name: copy to a canonical .pdf
     OFFICE = auto()  # LibreOffice -> PDF
-    EPUB = auto()  # ebook-convert -> PDF
+    CALIBRE = auto()  # ebook-convert -> PDF
     HTML = auto()  # blood-browser -> PDF (keeps a text layer)
     WEBP = auto()  # Pillow -> PNG
     TXT = auto()  # text: copy to the .md mirror directly
@@ -49,15 +49,37 @@ _OFFICE_EXTENSIONS = {
 _IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".gif", ".bmp"}
 _TEXT_EXTENSIONS = {".md", ".txt", ".rst", ".csv", ".tsv"}
 _HTML_EXTENSIONS = {".html", ".htm"}
+_CALIBRE_EXTENSIONS = {
+    ".azw",
+    ".azw1",
+    ".azw3",
+    ".cbr",
+    ".cbz",
+    ".cbc",
+    ".chm",
+    ".djvu",
+    ".epub",
+    ".fb2",
+    ".kepub",
+    ".lit",
+    ".lrf",
+    ".mobi",
+    ".prc",
+    ".pdb",
+    ".pml",
+    ".rb",
+    ".snb",
+    ".tcr",
+}
 
 
 def _ext_to_file_decision(ext: str) -> FileDecision | None:
     if ext in _TEXT_EXTENSIONS:
         return FileDecision.TXT
-    if ext == ".epub":
-        return FileDecision.EPUB
     if ext in _OFFICE_EXTENSIONS:
         return FileDecision.OFFICE
+    if ext in _CALIBRE_EXTENSIONS:
+        return FileDecision.CALIBRE
     if ext in _HTML_EXTENSIONS:
         return FileDecision.HTML
     if ext in _IMAGE_EXTENSIONS:

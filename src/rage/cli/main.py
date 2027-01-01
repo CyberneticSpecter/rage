@@ -12,23 +12,12 @@ from rage.cli.metadata import (
     screenshot_page,
 )
 from rage.cli.parse import parse, parse_status
-from rage.constants import RAG_REGISTER
+from rage.constants import SOURCE_DIR
 
 
 def is_rag_dir() -> None:
-    """Echo whether the current directory is a registered RAG directory."""
-    typer.echo("true" if Path(RAG_REGISTER).is_file() else "false")
-
-
-def rag_guard() -> None:
-    """Raise if the current directory is not a registered RAG directory."""
-    if not Path(RAG_REGISTER).is_file():
-        msg = (
-            f"rage CLI is only supported for managed RAG directories which must have "
-            f"a '{RAG_REGISTER}' file. If you want to register this as a RAG directory "
-            f"use `touch {RAG_REGISTER}`."
-        )
-        raise ValueError(msg)
+    """Check whether the current directory is a registered RAG directory."""
+    typer.echo("true" if Path(SOURCE_DIR).is_file() else "false")
 
 
 app = typer.Typer(help="RAG directory tools.")
@@ -52,7 +41,6 @@ app.command("index-status")(index_status)
 
 def main() -> None:
     """Run the `rag` CLI."""
-    rag_guard()
     app()
 
 

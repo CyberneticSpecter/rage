@@ -63,7 +63,7 @@ dev = [
 ]
 
 [tool.ruff]
-line-length = 88
+line-length = 150
 target-version = "py311"
 src = ["src"]
 

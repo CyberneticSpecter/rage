@@ -44,9 +44,7 @@ def _rag_dir(tmp_path, monkeypatch):
 
 def _capture(monkeypatch, result=()):
     calls: list[list[tuple[str, str]]] = []
-    monkeypatch.setattr(
-        parse_mod, "_pdfs2mds", lambda files: calls.append(list(files)) or list(result)
-    )
+    monkeypatch.setattr(parse_mod, "_pdfs2mds", lambda files: calls.append(list(files)) or list(result))
     return calls
 
 
@@ -93,9 +91,7 @@ def test_collect_passes_negation_through_to_zg(_rag_dir, monkeypatch):
         return ["a.pdf"]
 
     monkeypatch.setattr(parse_mod, "_zg_file_list", fake)
-    assert parse_mod._collect(["sources/**", "!sources/history/**"]) == [
-        "sources/a.pdf"
-    ]
+    assert parse_mod._collect(["sources/**", "!sources/history/**"]) == ["sources/a.pdf"]
     assert seen["rel_patterns"] == ["**", "!history/**"]
 
 
@@ -215,7 +211,7 @@ def test_classify_precedence(_rag_dir):
     assert file_classify("sources/disguised.bin") == FileDecision.PDF_COPY
     assert file_classify("sources/pic.png") == FileDecision.DIRECT
     assert file_classify("sources/doc.docx") == FileDecision.OFFICE
-    assert file_classify("sources/book.epub") == FileDecision.EPUB
+    assert file_classify("sources/book.epub") == FileDecision.CALIBRE
     assert file_classify("sources/page.html") == FileDecision.HTML
     assert file_classify("sources/notes.md") == FileDecision.TXT
     assert file_classify("sources/blob.xyz") == FileDecision.UNSUPPORTED
@@ -225,9 +221,7 @@ def test_parse_copies_text_to_md_mirror(_rag_dir, monkeypatch):
     Path("sources/notes.txt").write_text("hello text", encoding="utf-8")
     calls = _capture(monkeypatch)
     parse_mod.parse(["sources/*"])
-    assert Path("parses/notes.md").read_text(encoding="utf-8") == (
-        "SOURCE: original=sources/notes.txt\n\n---Page: 1---\n\nhello text"
-    )
+    assert Path("parses/notes.md").read_text(encoding="utf-8") == ("SOURCE: original=sources/notes.txt\n\n---Page: 1---\n\nhello text")
     assert calls == []
 
 
@@ -309,9 +303,7 @@ def test_pdf2md_writes_atomically(_rag_dir, monkeypatch):
 
     monkeypatch.setattr(parse_mod, "_conv", FakeConverter())
     parse_mod._pdf2md("sources/a.pdf", "sources/a.pdf")
-    assert Path("parses/a.md").read_text(encoding="utf-8") == (
-        "SOURCE: original=sources/a.pdf\n\n---Page: 1---\n\nhello"
-    )
+    assert Path("parses/a.md").read_text(encoding="utf-8") == ("SOURCE: original=sources/a.pdf\n\n---Page: 1---\n\nhello")
     assert not list(Path("parses").glob("*.tmp"))
 
 
@@ -328,17 +320,17 @@ def test_pdf2md_leaves_no_partial_output_on_failure(_rag_dir, monkeypatch):
     assert not list(Path("parses").glob("*.tmp"))
 
 
-def test_epubs_to_pdf_is_serial_and_collects_failures(monkeypatch):
+def test_calibre_to_pdf_is_serial_and_collects_failures(monkeypatch):
     seen: list[tuple[str, str]] = []
 
-    def fake_epub_one(job):
+    def fake_calibre_one(job):
         seen.append(job)
         if job[0] == "b.epub":
             raise RuntimeError("segfault")
 
-    monkeypatch.setattr(convert_mod, "_epub_one", fake_epub_one)
+    monkeypatch.setattr(convert_mod, "_calibre_one", fake_calibre_one)
     jobs = [("a.epub", "a.pdf"), ("b.epub", "b.pdf"), ("c.epub", "c.pdf")]
-    assert convert_mod.epubs_to_pdf(jobs) == ["b.epub: segfault"]
+    assert convert_mod.calibre_to_pdf(jobs) == ["b.epub: segfault"]
     assert seen == jobs  # in order, and the batch continued past the failure
 
 
@@ -353,12 +345,12 @@ class _FakeTqdm:
         return iter(iterable)
 
 
-def test_epubs_to_pdf_shows_progress(monkeypatch):
+def test_calibre_to_pdf_shows_progress(monkeypatch):
     fake = _FakeTqdm()
     monkeypatch.setattr(convert_mod, "tqdm", fake)
-    monkeypatch.setattr(convert_mod, "_epub_one", lambda _job: None)
-    convert_mod.epubs_to_pdf([("a.epub", "a.pdf")])
-    assert fake.calls == [{"desc": "EPUB converting ", "disable": False}]
+    monkeypatch.setattr(convert_mod, "_calibre_one", lambda _job: None)
+    convert_mod.calibre_to_pdf([("a.epub", "a.pdf")])
+    assert fake.calls == [{"desc": "CALIBRE converting ", "disable": False}]
 
 
 def test_office_batch_to_pdf_shows_progress(tmp_path, monkeypatch):
@@ -391,9 +383,7 @@ def test_convert_html_shows_progress(tmp_path, monkeypatch):
     monkeypatch.setattr(convert_mod, "html_to_pdf", fake_html_to_pdf)
     Path("sources").mkdir()
     Path("sources/page.html").touch()
-    result = convert_mod._convert(
-        ["sources/page.html"], {"sources/page.html": FileDecision.HTML}
-    )
+    result = convert_mod._convert(["sources/page.html"], {"sources/page.html": FileDecision.HTML})
     assert result.converts == [("conversions/page.pdf", "sources/page.html")]
     assert fake.calls == [{"desc": "HTML converting ", "disable": False}]
 

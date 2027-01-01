@@ -1,4 +1,5 @@
+"""Directory constants."""
+
 SOURCE_DIR = "sources/"
-PARSE_DIR = "parses/"
-CONVERSION_DIR = "conversions/"
-RAG_REGISTER = ".rag"
+PARSE_DIR = ".parses/"
+CONVERSION_DIR = ".conversions/"

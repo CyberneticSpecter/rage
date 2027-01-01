@@ -63,13 +63,9 @@ def office_batch_to_pdf(jobs: list[tuple[str, str]]) -> list[str]:
     """
     by_outdir: dict[str, list[tuple[str, str]]] = {}
     for input_file, output_file in jobs:
-        by_outdir.setdefault(str(Path(output_file).parent), []).append(
-            (input_file, output_file)
-        )
+        by_outdir.setdefault(str(Path(output_file).parent), []).append((input_file, output_file))
     failed: list[str] = []
-    for outdir, group in tqdm(
-        by_outdir.items(), desc="Office converting ", disable=not by_outdir
-    ):
+    for outdir, group in tqdm(by_outdir.items(), desc="Office converting ", disable=not by_outdir):
         Path(outdir).mkdir(parents=True, exist_ok=True)
         try:
             _office_one([job[0] for job in group], outdir)
@@ -82,14 +78,14 @@ def office_batch_to_pdf(jobs: list[tuple[str, str]]) -> list[str]:
     return failed
 
 
-def _epub_one(job: tuple[str, str]) -> None:
+def _calibre_one(job: tuple[str, str]) -> None:
     input_file, output_file = job
     Path(output_file).parent.mkdir(parents=True, exist_ok=True)
     _run(["ebook-convert", input_file, output_file])
 
 
-def epubs_to_pdf(jobs: list[tuple[str, str]]) -> list[str]:
-    """Convert epubs to PDF, one `ebook-convert` at a time.
+def calibre_to_pdf(jobs: list[tuple[str, str]]) -> list[str]:
+    """Convert Calibre-supported ebook formats to PDF, one `ebook-convert` at a time.
 
     Deliberately serial: concurrent `ebook-convert` processes crash
     intermittently inside QtWebEngine/Chromium initialisation (identical
@@ -97,10 +93,10 @@ def epubs_to_pdf(jobs: list[tuple[str, str]]) -> list[str]:
     flakiness here.
     """
     failed: list[str] = []
-    for job in tqdm(jobs, desc="EPUB converting ", disable=not jobs):
+    for job in tqdm(jobs, desc="CALIBRE converting ", disable=not jobs):
         try:
-            _epub_one(job)
-        except Exception as e:  # one bad epub must not stop the batch
+            _calibre_one(job)
+        except Exception as e:  # one bad ebook must not stop the batch
             failed.append(f"{job[0]}: {e}")
     return failed
 
@@ -156,9 +152,7 @@ def _convert(files: list[str], kinds: dict[str, FileDecision]) -> Conversions:
             by_kind.setdefault(kind, []).append(file)
 
     def target_for(file: str, kind: FileDecision) -> Path:
-        return get_mirror_conversion_file(
-            file, ".png" if kind == FileDecision.WEBP else ".pdf"
-        )
+        return get_mirror_conversion_file(file, ".png" if kind == FileDecision.WEBP else ".pdf")
 
     def cached(file: str, kind: FileDecision) -> Path | None:
         target = target_for(file, kind)
@@ -166,9 +160,7 @@ def _convert(files: list[str], kinds: dict[str, FileDecision]) -> Conversions:
 
     def missing_tool(kind: FileDecision, tool: str) -> bool:
         if shutil.which(tool) is None:
-            conversion_errors.extend(
-                f"{file}: {tool} not found" for file in by_kind.get(kind, [])
-            )
+            conversion_errors.extend(f"{file}: {tool} not found" for file in by_kind.get(kind, []))
             return True
         return False
 
@@ -194,9 +186,7 @@ def _convert(files: list[str], kinds: dict[str, FileDecision]) -> Conversions:
         else:
             converts.append((str(target_for(file, FileDecision.WEBP)), file))
 
-    if by_kind.get(FileDecision.HTML) and not missing_tool(
-        FileDecision.HTML, "blood-browser"
-    ):
+    if by_kind.get(FileDecision.HTML) and not missing_tool(FileDecision.HTML, "blood-browser"):
         html_files: list[str] = []
         for file in by_kind[FileDecision.HTML]:
             if (target := cached(file, FileDecision.HTML)) is not None:
@@ -212,46 +202,26 @@ def _convert(files: list[str], kinds: dict[str, FileDecision]) -> Conversions:
             else:
                 converts.append((str(target_for(file, FileDecision.HTML)), file))
 
-    if by_kind.get(FileDecision.OFFICE) and not missing_tool(
-        FileDecision.OFFICE, "soffice"
-    ):
-        converts.extend(
-            [
-                (str(target), file)
-                for file in by_kind[FileDecision.OFFICE]
-                if (target := cached(file, FileDecision.OFFICE)) is not None
-            ]
-        )
+    if by_kind.get(FileDecision.OFFICE) and not missing_tool(FileDecision.OFFICE, "soffice"):
+        converts.extend([(str(target), file) for file in by_kind[FileDecision.OFFICE] if (target := cached(file, FileDecision.OFFICE)) is not None])
         pending = [
-            (file, str(target_for(file, FileDecision.OFFICE)))
-            for file in by_kind[FileDecision.OFFICE]
-            if cached(file, FileDecision.OFFICE) is None
+            (file, str(target_for(file, FileDecision.OFFICE))) for file in by_kind[FileDecision.OFFICE] if cached(file, FileDecision.OFFICE) is None
         ]
         if pending:
             conversion_errors.extend(office_batch_to_pdf(pending))
-        converts.extend(
-            (output, file) for file, output in pending if Path(output).is_file()
-        )
+        converts.extend((output, file) for file, output in pending if Path(output).is_file())
 
-    if by_kind.get(FileDecision.EPUB) and not missing_tool(
-        FileDecision.EPUB, "ebook-convert"
-    ):
+    if by_kind.get(FileDecision.CALIBRE) and not missing_tool(FileDecision.CALIBRE, "ebook-convert"):
         pending = [
-            (file, str(target_for(file, FileDecision.EPUB)))
-            for file in by_kind[FileDecision.EPUB]
-            if cached(file, FileDecision.EPUB) is None
+            (file, str(target_for(file, FileDecision.CALIBRE)))
+            for file in by_kind[FileDecision.CALIBRE]
+            if cached(file, FileDecision.CALIBRE) is None
         ]
-        converts.extend(
-            (str(target), file)
-            for file in by_kind[FileDecision.EPUB]
-            if (target := cached(file, FileDecision.EPUB)) is not None
-        )
+        converts.extend((str(target), file) for file in by_kind[FileDecision.CALIBRE] if (target := cached(file, FileDecision.CALIBRE)) is not None)
         if pending:
-            conversion_errors.extend(epubs_to_pdf(pending))
+            conversion_errors.extend(calibre_to_pdf(pending))
 
-        converts.extend(
-            (output, file) for file, output in pending if Path(output).is_file()
-        )
+        converts.extend((output, file) for file, output in pending if Path(output).is_file())
 
     return Conversions(converts=converts, errors=conversion_errors)
 
@@ -282,11 +252,7 @@ def convert(files: list[str]) -> ConversionData:
         except Exception as e:
             conversion_errors.append(f"{file}: {e}")
 
-    converts, _convert_errors = _convert(
-        [file for file in supported if kinds[file] != FileDecision.TXT], kinds
-    )
+    converts, _convert_errors = _convert([file for file in supported if kinds[file] != FileDecision.TXT], kinds)
     conversion_errors.extend(_convert_errors)
 
-    return ConversionData(
-        converts=converts, errors=conversion_errors, unsupported=unsupported
-    )
+    return ConversionData(converts=converts, errors=conversion_errors, unsupported=unsupported)

@@ -13,8 +13,7 @@ runner = CliRunner()
 
 MIRROR = "\n".join(
     [
-        "SOURCE: original=sources/philosophy/a.pdf; "
-        "converted=conversions/philosophy/a.pdf",
+        "SOURCE: original=sources/philosophy/a.pdf; converted=conversions/philosophy/a.pdf",
         "",
         "---Page: 1---",
         "",
@@ -38,22 +37,34 @@ def _rag_dir(tmp_path, monkeypatch):
     return tmp_path
 
 
+def test_page_at_scans_backwards():
+    lines = [
+        "SOURCE: original=sources/a.pdf",
+        "",
+        "---Page: 1---",
+        "page one",
+        "---Page: 2---",
+        "page two",
+        "---Page: 3---",
+        "page three",
+    ]
+    assert metadata_mod._page_at(lines, 1) == 1  # no marker yet: fallback
+    assert metadata_mod._page_at(lines, 3) == 1
+    assert metadata_mod._page_at(lines, 4) == 1
+    assert metadata_mod._page_at(lines, 5) == 2
+    assert metadata_mod._page_at(lines, 8) == 3
+    assert metadata_mod._page_at(lines, 999) == 3
+    assert metadata_mod._page_at([], 1) == 1
+
+
 def test_inject_url_source(_rag_dir):
     metadata_mod.inject_url_source("sources/philosophy/a.pdf", "https://example.org/a")
     lines = Path("parses/philosophy/a.md").read_text(encoding="utf-8").splitlines()
-    assert lines[0] == (
-        "SOURCE: original=sources/philosophy/a.pdf; "
-        "converted=conversions/philosophy/a.pdf; url=https://example.org/a"
-    )
+    assert lines[0] == ("SOURCE: original=sources/philosophy/a.pdf; converted=conversions/philosophy/a.pdf; url=https://example.org/a")
     assert lines[1:] == MIRROR.splitlines()[1:]
     # Re-injecting replaces the value instead of duplicating the field.
     metadata_mod.inject_url_source("sources/philosophy/a.pdf", "https://example.org/b")
-    assert (
-        Path("parses/philosophy/a.md")
-        .read_text(encoding="utf-8")
-        .splitlines()[0]
-        .endswith("; url=https://example.org/b")
-    )
+    assert Path("parses/philosophy/a.md").read_text(encoding="utf-8").splitlines()[0].endswith("; url=https://example.org/b")
 
 
 def test_inject_url_source_missing_mirror(_rag_dir):

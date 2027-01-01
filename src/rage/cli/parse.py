@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import multiprocessing as mp
-import os
 import shutil
 import subprocess
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -19,6 +18,7 @@ if TYPE_CHECKING:
 from rage.config import config
 from rage.constants import SOURCE_DIR
 from rage.convert import convert
+from rage.io import atomic_write
 from rage.mirror import (
     get_mirror_parse_file,
 )
@@ -34,12 +34,7 @@ def _init_worker(model_dir: str, threads: int) -> None:
 
 
 def _pdf2md(convert_file: str, source_file: str) -> None:
-    """Convert `convert_file` (a PDF/image path) to the .md mirror of `source_file`.
-
-    The SOURCE line cites both paths when they differ (`converted=` always
-    ends in `.pdf` or an image extension); `source_file` (the original under
-    `sources/`) names the mirror.
-    """
+    """Convert `convert_file` (a PDF/image path) to the .md parse mirror of `source_file`."""
     assert _conv is not None
     if source_file != convert_file:
         source_data = f"SOURCE: original={source_file}; converted={convert_file}\n"
@@ -51,13 +46,7 @@ def _pdf2md(convert_file: str, source_file: str) -> None:
         out_md.append(page.markdown)
 
     md_path = get_mirror_parse_file(source_file)
-    md_path.parent.mkdir(parents=True, exist_ok=True)
-    # Write to a sibling temp file and rename atomically, so an interrupted
-    # run never leaves a partial .md that the skip-if-parsed check would trust.
-    tmp_path = md_path.with_name(md_path.name + ".tmp")
-    with tmp_path.open("w", encoding="utf-8") as fp:
-        fp.write("\n".join(out_md))
-    os.replace(tmp_path, md_path)
+    atomic_write(md_path, "\n".join(out_md))
 
 
 def _pdfs2mds(files: list[tuple[str, str]]) -> list[str]:
@@ -73,13 +62,8 @@ def _pdfs2mds(files: list[tuple[str, str]]) -> list[str]:
         initializer=_init_worker,
         initargs=(model_dir, config.threads),
     ) as pool:
-        futures = {
-            pool.submit(_pdf2md, convert_file, source_file): (convert_file, source_file)
-            for convert_file, source_file in files
-        }
-        for fut in tqdm(
-            as_completed(futures), total=len(futures), desc="Markdownifying "
-        ):
+        futures = {pool.submit(_pdf2md, convert_file, source_file): (convert_file, source_file) for convert_file, source_file in files}
+        for fut in tqdm(as_completed(futures), total=len(futures), desc="Markdownifying "):
             try:
                 fut.result()
             except Exception as e:  # one bad file must not stop the batch
@@ -120,16 +104,9 @@ def _zg_file_list(rel_patterns: list[str]) -> list[str]:
     if result.returncode == 1:  # zg: no files matched
         return []
     if result.returncode != 0:  # zg: 2 = discovery error
-        msg = (
-            f"zg --rg --files failed ({result.returncode}): "
-            f"{result.stderr.decode(errors='replace').strip()}"
-        )
+        msg = f"zg --rg --files failed ({result.returncode}): {result.stderr.decode(errors='replace').strip()}"
         raise RuntimeError(msg)
-    return [
-        entry[2:] if entry.startswith("./") else entry
-        for entry in result.stdout.decode().split("\0")
-        if entry
-    ]
+    return [entry[2:] if entry.startswith("./") else entry for entry in result.stdout.decode().split("\0") if entry]
 
 
 def _collect(patterns: list[str]) -> list[str]:
@@ -161,7 +138,7 @@ def _collect(patterns: list[str]) -> list[str]:
 def parse(patterns: list[str]) -> None:
     """Parse files matched by `patterns` (globs rooted in `sources/`).
 
-    Glob semantics are `zg`'s (ripgrep/globset): braces `{a,b}`, `**`,
+    Glob semantics are same as ripgrep/globset: braces `{a,b}`, `**`,
     and `!`-prefixed negations with last-match-wins precedence. A slash-less
     glob such as `sources/*.pdf` matches a basename at any depth.
 
@@ -216,7 +193,7 @@ def parse(patterns: list[str]) -> None:
 def parse_status(patterns: list[str]) -> None:
     """Check status of parsing of files matched by `patterns` (globs rooted in `sources/`).
 
-    Glob semantics are `zg`'s (ripgrep/globset): braces `{a,b}`, `**`,
+    Glob semantics are same as ripgrep/globset: braces `{a,b}`, `**`,
     and `!`-prefixed negations with last-match-wins precedence. A slash-less
     glob such as `sources/*.pdf` matches a basename at any depth.
 

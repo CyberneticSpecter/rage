@@ -20,7 +20,8 @@ test-wheel: build ## Test the built wheel in a clean, separate venv (.venv-test)
 lint: ## Ruff lint (no fixes)
 	uv run ruff check .
 
-fix-lint: ## Ruff safe auto-fixes (imports/isort, unused imports, etc.)
+fix-lint: ## Ruff format + safe lint auto-fixes (imports/isort, line wrapping, etc.)
+	uv run ruff format .
 	uv run ruff check --fix .
 
 format: ## Ruff format + lint fixes
