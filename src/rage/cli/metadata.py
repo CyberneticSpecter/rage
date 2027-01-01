@@ -94,12 +94,13 @@ def _page_at(lines: list[str], line_number: int) -> int:
 
 
 def inject_url_source(
-    source_file: Annotated[str, typer.Option("--source-file", help="The `sources/*` file whose mirror gets the url.")],
+    source_file: Annotated[str, typer.Option("--source-file", help="The exact `sources/*.xyz` file to add the url metadata to.")],
     url: Annotated[str, typer.Option("--url", help="Original web url to record for citation.")],
 ) -> None:
     r"""Inject ``url`` into the source metadata of `source_file`'s parsed counterpart.
 
     Use this for files downloaded from the web. Add the original web url for citation.
+    Only possible to use when the source file is parsed (`rag parse`).
 
     Args:
         source_file: the `sources/*` file whose parsed counterpart is updated.
@@ -127,13 +128,13 @@ def inject_url_source(
 
 
 def get_retrieval_metadata(
-    parse_file: Annotated[str, typer.Option("--parse-file", help="The `.parses/*` file to inspect.")],
-    line_start: Annotated[int, typer.Option("--line-start", help="Starting line of the section (1-indexed).")],
-    line_end: Annotated[int, typer.Option("--line-end", help="Ending line of the section (1-indexed).")],
+    parse_file: Annotated[str, typer.Option("--parse-file", help="The exact `.parses/*.xyz` file to inspect.")],
+    line_start: Annotated[int, typer.Option("--line-start", help="Starting line of the relevant section (1-indexed).")],
+    line_end: Annotated[int, typer.Option("--line-end", help="Ending line of the relevant section (1-indexed).")],
 ) -> RetrievalMetadata:
     """Return (and echo as JSON) the metadata for `line_start`-`line_end`.
 
-    Metadata includes:
+    Output metadata includes:
 
     - page_start: the first page number where the line range begins.
     - page_end: the last page number where the line range ends.
@@ -145,11 +146,6 @@ def get_retrieval_metadata(
     candidates - but that does not provide other metadata like page numbers, source data etc.
 
     This tools fill the gap.
-
-    Args:
-        parse_file: the .parses/* file the metadata of which is being sought after.
-        line_start: the starting line of the relevant section of the parse_file.
-        line_end: the ending line of the relevant section of the parse_file.
 
     Raises:
         ValueError: if the line range is empty or reversed.
@@ -184,10 +180,6 @@ def read_page(
 
     You can get page number metadata from `rag retrieval-metadata`
     Here, you can use the page number to read the text spanning that page.
-
-    Args:
-        source_file: the `sources/*` file name to read.
-        page_no: the page number to read.
 
     Raises:
         typer.Exit: with code 1 (and ``page not found`` on stderr) if
@@ -268,12 +260,6 @@ def screenshot_page(
     ``sources/philosophy/a.pdf`` page 3 -> ``<output_dir>/a_p3.png``.
 
     Any source with a pdf-converted representative can be visualized.
-
-    Args:
-        source_file: the `sources/*` file the page of which to visualize.
-        page_no: the page to visualize (1-indexed).
-        output_dir: the output directory to dump the png page image for visualization.
-            Defaults to `<tempdir>/rag-screenshots`.
 
     Raises:
         typer.Exit: with code 1 if there is no pdf-converted file for the source file.
