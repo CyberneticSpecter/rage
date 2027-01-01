@@ -137,7 +137,7 @@ def get_retrieval_metadata(parse_file: str, line_start: int, line_end: int) -> R
         raise ValueError(msg)
     lines = _read_parse_lines(parse_file)
     original, converted, url = _parse_source_header(lines[0] if lines else "")
-    if original is None:
+    if original is None or converted is None:
         msg = f"SOURCE metadata in parse file ({parse_file}) is invalid."
         typer.echo(msg)
         raise typer.Exit(1)
@@ -145,7 +145,7 @@ def get_retrieval_metadata(parse_file: str, line_start: int, line_end: int) -> R
         page_start=_page_at(lines, line_start),
         page_end=_page_at(lines, line_end),
         source_path=original,
-        citation_path=converted or original,
+        citation_path=converted,
         url=url,
     )
     typer.echo(json.dumps(asdict(metadata), indent=2))
@@ -255,12 +255,6 @@ def screenshot_page(source_file: str, page_no: int, output_dir: str) -> None:
 
     (e.g. ``sources/philosophy/a.pdf`` -> ``<output_dir>/a.png``).
 
-    NOTE: if the source file is an image visualzie that file directly.
-    This tool will not work for them.
-
-    NOTE: if the source file is txt/md file, there is no image available for them
-    to screenshot.
-
     Anything else (pdf, office files, html, epub, mobi etc.) can be visualized.
 
     Args:
@@ -277,8 +271,8 @@ def screenshot_page(source_file: str, page_no: int, output_dir: str) -> None:
     except FileNotFoundError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
-    original, converted, _ = _parse_source_header(lines[0] if lines else "")
-    target = converted or original or source_file
+    _, converted, _ = _parse_source_header(lines[0] if lines else "")
+    target = converted or str(get_mirror_parse_file(source_file))
     if not Path(target).is_file():
         typer.echo(f"pdf-converted representative file not found (screenshot not possible): {target}", err=True)
         raise typer.Exit(code=1)

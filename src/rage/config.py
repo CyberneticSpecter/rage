@@ -10,7 +10,6 @@ class Settings(BaseSettings):
     threads: int = Field(default=4)
     cores: int = Field(default=8)
     ocr_model: str = Field(default="~/.myna")
-    overwrite_parses: bool = Field(default=False)
     model_config = SettingsConfigDict(env_prefix="rage_")
 
 

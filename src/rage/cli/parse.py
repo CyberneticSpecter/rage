@@ -20,6 +20,7 @@ from rage.constants import SOURCE_DIR
 from rage.convert import convert
 from rage.io import atomic_write
 from rage.mirror import (
+    get_mirror_citation_file,
     get_mirror_parse_file,
 )
 
@@ -33,13 +34,12 @@ def _init_worker(model_dir: str, threads: int) -> None:
     _conv = Converter(model_dir, threads=threads)
 
 
-def _pdf2md(convert_file: str, source_file: str) -> None:
+def _pdf2md(source_file: str, convert_file: str) -> None:
     """Convert `convert_file` (a PDF/image path) to the .md parse mirror of `source_file`."""
     assert _conv is not None
-    if source_file != convert_file:
-        source_data = f"SOURCE: original={source_file}; converted={convert_file}\n"
-    else:
-        source_data = f"SOURCE: original={source_file}\n"
+
+    citation_file = get_mirror_citation_file(source_file)
+    source_data = f"SOURCE: original={source_file}; converted={citation_file}\n"
     out_md: list[str] = [source_data]
     for index, page in _conv.convert(convert_file):  # type: ignore[reportUnknownMemberType, reportUnknownVariableType]
         out_md.append(f"---Page: {index + 1}---\n")
@@ -172,7 +172,7 @@ def parse(patterns: list[str]) -> None:
     to_parse = [
         (convert_file, source_file)
         for convert_file, source_file in conversions.converts
-        if config.overwrite_parses or not get_mirror_parse_file(source_file).is_file()
+        if not get_mirror_parse_file(source_file).is_file()
     ]
     parse_failures = _pdfs2mds(to_parse) if to_parse else []
 

@@ -10,12 +10,10 @@ class FileDecision(StrEnum):
     """How a source file becomes a `.md` mirror."""
 
     DIRECT = auto()  # PDF or image: myna-ocr reads it as-is
-    PDF_COPY = auto()  # PDF content under a non-.pdf name: copy to a canonical .pdf
     OFFICE = auto()  # LibreOffice -> PDF
     CALIBRE = auto()  # ebook-convert -> PDF
     HTML = auto()  # blood-browser -> PDF (keeps a text layer)
     WEBP = auto()  # Pillow -> PNG
-    TXT = auto()  # text: copy to the .md mirror directly
     UNSUPPORTED = auto()
 
 
@@ -47,7 +45,6 @@ _OFFICE_EXTENSIONS = {
     ".ots",
 }
 _IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".gif", ".bmp"}
-_TEXT_EXTENSIONS = {".md", ".txt", ".rst", ".csv", ".tsv"}
 _HTML_EXTENSIONS = {".html", ".htm"}
 _CALIBRE_EXTENSIONS = {
     ".azw",
@@ -70,12 +67,13 @@ _CALIBRE_EXTENSIONS = {
     ".rb",
     ".snb",
     ".tcr",
+    ".md",
+    ".txt",
+    ".rst"
 }
 
 
 def _ext_to_file_decision(ext: str) -> FileDecision | None:
-    if ext in _TEXT_EXTENSIONS:
-        return FileDecision.TXT
     if ext in _OFFICE_EXTENSIONS:
         return FileDecision.OFFICE
     if ext in _CALIBRE_EXTENSIONS:
@@ -105,7 +103,7 @@ def file_classify(file: str) -> FileDecision:
     if guess is not None:
         ext = f".{guess.extension}"
         if ext == ".pdf":
-            return FileDecision.PDF_COPY
+            return FileDecision.DIRECT
         if (decision := _ext_to_file_decision(ext)) is not None:
             return decision
         if guess.mime.startswith("image/"):  # type: ignore[reportUnknownMemberType]
