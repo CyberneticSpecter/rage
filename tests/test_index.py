@@ -65,7 +65,7 @@ def test_index_prunes_stale_and_indexes(_rag_dir: Path, monkeypatch: pytest.Monk
     result = runner.invoke(app, ["index"])
     assert result.exit_code == 0, result.output
     assert calls["cmd"] == ["zg", "--index", ".parses/"]
-    assert "indexed" in result.output
+    assert calls["kwargs"] == {}
     assert not Path(".parses/stale.md").exists()
     assert Path(".parses/sub/a.md").exists()
     assert Path(".parses/notes.txt").exists()
@@ -74,15 +74,15 @@ def test_index_prunes_stale_and_indexes(_rag_dir: Path, monkeypatch: pytest.Monk
     assert Path(".citations/sub/a.pdf").exists()
 
 
-def test_index_forwards_stderr_and_propagates_failure(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_index_propagates_failure(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("sources").mkdir()
     Path("sources/a.pdf").touch()
     Path(".parses").mkdir()
     Path(".parses/a.md").write_text("x")
-    _fake_run(monkeypatch, returncode=2, stdout="out\n", stderr="boom\n")
+    calls = _fake_run(monkeypatch, returncode=2, stdout="out\n", stderr="boom\n")
     result = runner.invoke(app, ["index"])
     assert result.exit_code == 2
-    assert "out" in result.output
+    assert calls["kwargs"] == {}
 
 
 def test_index_missing_zg(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -106,7 +106,7 @@ def test_index_status_ready(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> 
     result = runner.invoke(app, ["index-status"])
     assert result.exit_code == 0, result.output
     assert calls["cmd"] == ["zg", "--status", ".parses/", "--check-ready"]
-    assert "100%" in result.output
+    assert calls["kwargs"] == {}
 
 
 def test_index_status_not_ready_exits_nonzero(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:

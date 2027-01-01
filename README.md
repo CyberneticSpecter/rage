@@ -1,12 +1,47 @@
-# rage
+# RAGE
 
-TODO: describe what `rage` does.
+Local-first CLI too for Retrieval Augmented Generation (for AI Agents and maybe humans).
 
-## Install
+## Why this?
+
+
+
+## Setup
+
+### Install
 
 ```sh
 pip install rage
 ```
+
+### Pre-requisites
+
+Install `zg`. Mandatory for search (the "Retrieval" (R) in RAG) support.
+
+#### For epub/mobi/azw and similar file support:
+Install `calibre`. 
+
+Make sure `ebook-convert` CLI is available in PATH.
+The tool comes with `calibre`.
+
+#### For office document (doc, docx, pptx etc.) support:
+Install `LibreOffice`. 
+
+#### For markdown/txt/rtf-like file support:
+1. Install `pandoc`.
+2. Install `typst`.
+
+#### For support for HTML/HTM etc.
+Install `blood-browser` CLI.
+
+### Exact Versions Used in Test (Locally)
+
+
+### Environmental Configurations
+
+
+### Agent Integration
+ 
 
 ## Development
 

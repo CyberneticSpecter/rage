@@ -11,6 +11,7 @@ class FileDecision(StrEnum):
 
     DIRECT = auto()  # PDF or image: myna-ocr reads it as-is
     OFFICE = auto()  # LibreOffice -> PDF
+    PANDOC = auto()  # pandoc + typst -> PDF
     CALIBRE = auto()  # ebook-convert -> PDF
     HTML = auto()  # blood-browser -> PDF (keeps a text layer)
     WEBP = auto()  # Pillow -> PNG
@@ -46,6 +47,7 @@ _OFFICE_EXTENSIONS = {
 }
 _IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".gif", ".bmp"}
 _HTML_EXTENSIONS = {".html", ".htm"}
+_PANDOC_EXTENSIONS = {".md", ".rst", ".txt"}
 _CALIBRE_EXTENSIONS = {
     ".azw",
     ".azw1",
@@ -67,15 +69,14 @@ _CALIBRE_EXTENSIONS = {
     ".rb",
     ".snb",
     ".tcr",
-    ".md",
-    ".txt",
-    ".rst",
 }
 
 
 def _ext_to_file_decision(ext: str) -> FileDecision | None:
     if ext in _OFFICE_EXTENSIONS:
         return FileDecision.OFFICE
+    if ext in _PANDOC_EXTENSIONS:
+        return FileDecision.PANDOC
     if ext in _CALIBRE_EXTENSIONS:
         return FileDecision.CALIBRE
     if ext in _HTML_EXTENSIONS:

@@ -237,17 +237,17 @@ def test_classify_precedence(_rag_dir: Path) -> None:
     assert file_classify("sources/doc.docx") == FileDecision.OFFICE
     assert file_classify("sources/book.epub") == FileDecision.CALIBRE
     assert file_classify("sources/page.html") == FileDecision.HTML
-    assert file_classify("sources/notes.md") == FileDecision.CALIBRE
-    assert file_classify("sources/notes.txt") == FileDecision.CALIBRE
-    assert file_classify("sources/notes.rst") == FileDecision.CALIBRE
+    assert file_classify("sources/notes.md") == FileDecision.PANDOC
+    assert file_classify("sources/notes.txt") == FileDecision.PANDOC
+    assert file_classify("sources/notes.rst") == FileDecision.PANDOC
     assert file_classify("sources/blob.xyz") == FileDecision.UNSUPPORTED
 
 
-def test_parse_converts_text_with_calibre(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_parse_converts_text_with_pandoc(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("sources/notes.txt").write_text("hello text", encoding="utf-8")
     converted_jobs: list[tuple[str, str]] = []
 
-    def fake_calibre(jobs: list[tuple[str, str]]) -> list[str]:
+    def fake_pandoc(jobs: list[tuple[str, str]]) -> list[str]:
         converted_jobs.extend(jobs)
         for _input, output in jobs:
             Path(output).parent.mkdir(parents=True, exist_ok=True)
@@ -258,7 +258,7 @@ def test_parse_converts_text_with_calibre(_rag_dir: Path, monkeypatch: pytest.Mo
         return "/bin/true"
 
     monkeypatch.setattr("shutil.which", fake_which)
-    monkeypatch.setattr(convert_mod, "calibre_to_pdf", fake_calibre)
+    monkeypatch.setattr(convert_mod, "pandoc_to_pdf", fake_pandoc)
     calls = _capture(monkeypatch)
     parse_mod.parse(["sources/*"])
     assert converted_jobs == [("sources/notes.txt", ".conversions/notes.pdf")]
@@ -489,6 +489,32 @@ def test_calibre_to_pdf_shows_progress(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(convert_mod, "_calibre_one", fake_calibre_one)
     convert_mod.calibre_to_pdf([("a.epub", "a.pdf")])
     assert fake.calls == [{"desc": "CALIBRE converting ", "disable": False}]
+
+
+def test_pandoc_to_pdf_is_serial_and_collects_failures(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[str, str]] = []
+
+    def fake_pandoc_one(job: tuple[str, str]) -> None:
+        seen.append(job)
+        if job[0] == "b.md":
+            raise RuntimeError("typst failed")
+
+    monkeypatch.setattr(convert_mod, "_pandoc_one", fake_pandoc_one)
+    jobs = [("a.md", "a.pdf"), ("b.md", "b.pdf"), ("c.md", "c.pdf")]
+    assert convert_mod.pandoc_to_pdf(jobs) == ["b.md: typst failed"]
+    assert seen == jobs
+
+
+def test_pandoc_to_pdf_shows_progress(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _FakeTqdm()
+    monkeypatch.setattr(convert_mod, "tqdm", fake)
+
+    def fake_pandoc_one(_job: tuple[str, str]) -> None:
+        pass
+
+    monkeypatch.setattr(convert_mod, "_pandoc_one", fake_pandoc_one)
+    convert_mod.pandoc_to_pdf([("a.md", "a.pdf")])
+    assert fake.calls == [{"desc": "PANDOC converting ", "disable": False}]
 
 
 def test_office_batch_to_pdf_shows_progress(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

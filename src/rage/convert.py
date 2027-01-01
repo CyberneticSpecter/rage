@@ -70,6 +70,23 @@ def office_batch_to_pdf(jobs: list[tuple[str, str]]) -> list[str]:
     return failed
 
 
+def _pandoc_one(job: tuple[str, str]) -> None:
+    input_file, output_file = job
+    Path(output_file).parent.mkdir(parents=True, exist_ok=True)
+    _run(["pandoc", input_file, "--pdf-engine=typst", "-o", output_file])
+
+
+def pandoc_to_pdf(jobs: list[tuple[str, str]]) -> list[str]:
+    """Convert Markdown/RST/text files to PDF with pandoc + typst."""
+    failed: list[str] = []
+    for job in tqdm(jobs, desc="PANDOC converting ", disable=not jobs):
+        try:
+            _pandoc_one(job)
+        except Exception as e:  # one bad file must not stop the batch
+            failed.append(f"{job[0]}: {e}")
+    return failed
+
+
 def _calibre_one(job: tuple[str, str]) -> None:
     input_file, output_file = job
     Path(output_file).parent.mkdir(parents=True, exist_ok=True)
@@ -180,6 +197,21 @@ def _convert(files: list[str], kinds: dict[str, FileDecision]) -> Conversions:
         if pending:
             conversion_errors.extend(office_batch_to_pdf(pending))
         converts.extend((output, file) for file, output in pending if Path(output).is_file())
+
+    if by_kind.get(FileDecision.PANDOC):
+        pandoc_missing = missing_tool(FileDecision.PANDOC, "pandoc")
+        typst_missing = missing_tool(FileDecision.PANDOC, "typst") if not pandoc_missing else False
+        if not pandoc_missing and not typst_missing:
+            pending = [
+                (file, str(target_for(file, FileDecision.PANDOC)))
+                for file in by_kind[FileDecision.PANDOC]
+                if cached(file, FileDecision.PANDOC) is None
+            ]
+            converts.extend((str(target), file) for file in by_kind[FileDecision.PANDOC] if (target := cached(file, FileDecision.PANDOC)) is not None)
+            if pending:
+                conversion_errors.extend(pandoc_to_pdf(pending))
+
+            converts.extend((output, file) for file, output in pending if Path(output).is_file())
 
     if by_kind.get(FileDecision.CALIBRE) and not missing_tool(FileDecision.CALIBRE, "ebook-convert"):
         pending = [
