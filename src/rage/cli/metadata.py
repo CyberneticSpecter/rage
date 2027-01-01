@@ -13,7 +13,7 @@ import json
 import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, NamedTuple, cast
+from typing import NamedTuple
 
 import typer
 
@@ -194,57 +194,36 @@ def read_page(source_file: str, page_no: int) -> None:
 def _render_page_image(input_file: str, page_no: int, output_path: str) -> None:
     """Render page `page_no` of the PDF `input_file` to a PNG at `output_path`.
 
-    Uses myna-ocr's own rendering conventions (``pipeline.DPI``,
-    capped at ``pdfpage.MAX_PIXELS``) without loading any OCR models
-    -- a screenshot needs only the raster, not a read of it.
+    Uses the shared image renderer so screenshots match myna-ocr's rendering
+    conventions without loading any OCR models -- a screenshot needs only the
+    raster, not a read of it.
 
     Raises:
         typer.Exit: with code 1 if `input_file` is not a PDF, or if
             `page_no` is out of range.
 
     """
-    from myna_ocr import pipeline
-    from myna_ocr.pdfpage import MAX_PIXELS
     from PIL import Image
+
+    from rage.image_render import is_pdf, render_page_image
 
     if page_no < 1:
         typer.echo("page not found", err=True)
         raise typer.Exit(code=1)
-    if not pipeline.is_pdf(input_file):
+    if not is_pdf(input_file):
         typer.echo(
             f"screenshot-page requires a PDF source or converted file: {input_file}",
             err=True,
         )
         raise typer.Exit(code=1)
-    import math
-
-    import pypdfium2 as pdfium
-
-    pdf = pdfium.PdfDocument(input_file)
     try:
-        if page_no > len(pdf):
-            typer.echo("page not found", err=True)
-            raise typer.Exit(code=1)
-        page: Any = pdf[page_no - 1]
-        try:
-            size = cast(tuple[float, float], page.get_size())
-            width_pt, height_pt = size
-            scale: float = min(
-                float(pipeline.DPI) / 72.0,
-                math.sqrt(float(MAX_PIXELS) / max(width_pt * height_pt, 1.0)),
-            )
-            bitmap: Any = page.render(scale=scale, grayscale=True, draw_annots=True)
-            try:
-                gray = cast(Image.Image, bitmap.to_pil())
-            finally:
-                bitmap.close()
-        finally:
-            page.close()
-    finally:
-        pdf.close()
+        gray = render_page_image(input_file, page_no)
+    except IndexError:
+        typer.echo("page not found", err=True)
+        raise typer.Exit(code=1) from None
     output = Path(output_path)
     output.parent.mkdir(parents=True, exist_ok=True)
-    gray.convert("L").save(output, format="PNG")
+    Image.fromarray(gray).save(output, format="PNG")
 
 
 def screenshot_page(source_file: str, page_no: int, output_dir: str) -> None:

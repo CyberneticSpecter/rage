@@ -69,7 +69,7 @@ _CALIBRE_EXTENSIONS = {
     ".tcr",
     ".md",
     ".txt",
-    ".rst"
+    ".rst",
 }
 
 

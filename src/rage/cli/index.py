@@ -1,5 +1,6 @@
 """Index parsed Markdown files under ``parses/`` with ``zg``."""
 
+import shutil
 from pathlib import Path
 
 import typer
@@ -7,7 +8,6 @@ import typer
 from rage.constants import CONVERSION_DIR, PARSE_DIR
 from rage.mirror import prune_stale_files
 from rage.zg_runner import run_zg
-import shutil
 
 
 def index() -> None:
@@ -26,7 +26,7 @@ def index() -> None:
     # index should be called after parse
     # after parse, conversion files are not needed.
     # citation files already act as a cache for future parse.
-    if (convert_dir:=Path(CONVERSION_DIR)).is_dir():
+    if (convert_dir := Path(CONVERSION_DIR)).is_dir():
         shutil.rmtree(convert_dir)
     # check existence
     no_file_err = "No parsed files exist to index."

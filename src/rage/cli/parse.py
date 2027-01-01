@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import typer
 from tqdm import tqdm
@@ -18,11 +18,13 @@ if TYPE_CHECKING:
 from rage.config import config
 from rage.constants import SOURCE_DIR
 from rage.convert import convert
+from rage.image_render import iter_page_images
 from rage.io import atomic_write
 from rage.mirror import (
     get_mirror_citation_file,
     get_mirror_parse_file,
 )
+from rage.searchable_pdf import SearchablePDF
 
 _conv: Converter | None = None
 
@@ -34,17 +36,34 @@ def _init_worker(model_dir: str, threads: int) -> None:
     _conv = Converter(model_dir, threads=threads)
 
 
+def _write_searchable_pdf(convert_file: str, citation_file: Path, pages: list[tuple[int, Any]]) -> None:
+    """Write `pages` as a searchable PDF to `citation_file`, atomically."""
+    writer: Any = SearchablePDF()
+    for (_, page), gray in zip(pages, iter_page_images(convert_file), strict=True):
+        writer.add(gray, page)
+
+    citation_file.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = citation_file.with_name(citation_file.name + ".tmp")
+    try:
+        writer.save(str(tmp_path))
+        tmp_path.replace(citation_file)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
 def _pdf2md(source_file: str, convert_file: str) -> None:
-    """Convert `convert_file` (a PDF/image path) to the .md parse mirror of `source_file`."""
+    """Convert `convert_file` (a PDF/image path) to the parse and citation mirrors of `source_file`."""
     assert _conv is not None
 
     citation_file = get_mirror_citation_file(source_file)
     source_data = f"SOURCE: original={source_file}; converted={citation_file}\n"
     out_md: list[str] = [source_data]
-    for index, page in _conv.convert(convert_file):  # type: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    pages: list[tuple[int, Any]] = list(_conv.convert(convert_file))  # type: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    for index, page in pages:
         out_md.append(f"---Page: {index + 1}---\n")
         out_md.append(page.markdown)  # type: ignore[reportUnknownMemberType, reportUnknownArgumentType]
 
+    _write_searchable_pdf(convert_file, citation_file, pages)
     md_path = get_mirror_parse_file(source_file)
     atomic_write(md_path, "\n".join(out_md))
 
@@ -62,7 +81,7 @@ def _pdfs2mds(files: list[tuple[str, str]]) -> list[str]:
         initializer=_init_worker,
         initargs=(model_dir, config.threads),
     ) as pool:
-        futures = {pool.submit(_pdf2md, convert_file, source_file): (convert_file, source_file) for convert_file, source_file in files}
+        futures = {pool.submit(_pdf2md, source_file, convert_file): (convert_file, source_file) for convert_file, source_file in files}
         for fut in tqdm(as_completed(futures), total=len(futures), desc="Markdownifying "):
             try:
                 fut.result()
@@ -169,11 +188,7 @@ def parse(patterns: list[str]) -> None:
     conversions = convert(matched)
 
     # Parse stage: the parses cache is checked here, and only here.
-    to_parse = [
-        (convert_file, source_file)
-        for convert_file, source_file in conversions.converts
-        if not get_mirror_parse_file(source_file).is_file()
-    ]
+    to_parse = [(convert_file, source_file) for convert_file, source_file in conversions.converts if not get_mirror_parse_file(source_file).is_file()]
     parse_failures = _pdfs2mds(to_parse) if to_parse else []
 
     error_flag = False

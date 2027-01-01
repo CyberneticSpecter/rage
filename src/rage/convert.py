@@ -135,7 +135,9 @@ def _convert(files: list[str], kinds: dict[str, FileDecision]) -> Conversions:
     def cached(file: str, kind: FileDecision) -> Path | None:
         target = target_for(file, kind)
         searchable_pdf = get_mirror_citation_file(file)
-        return target if target.is_file() or searchable_pdf.is_file() else None
+        if searchable_pdf.is_file():
+            return searchable_pdf
+        return target if target.is_file() else None
 
     def missing_tool(kind: FileDecision, tool: str) -> bool:
         if shutil.which(tool) is None:

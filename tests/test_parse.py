@@ -228,23 +228,41 @@ def test_classify_precedence(_rag_dir: Path) -> None:
     Path("sources/book.epub").touch()
     Path("sources/page.html").touch()
     Path("sources/notes.md").touch()
+    Path("sources/notes.txt").touch()
+    Path("sources/notes.rst").touch()
     Path("sources/blob.xyz").touch()
     assert file_classify("sources/real.pdf") == FileDecision.DIRECT
-    assert file_classify("sources/disguised.bin") == FileDecision.PDF_COPY
+    assert file_classify("sources/disguised.bin") == FileDecision.DIRECT
     assert file_classify("sources/pic.png") == FileDecision.DIRECT
     assert file_classify("sources/doc.docx") == FileDecision.OFFICE
     assert file_classify("sources/book.epub") == FileDecision.CALIBRE
     assert file_classify("sources/page.html") == FileDecision.HTML
-    assert file_classify("sources/notes.md") == FileDecision.TXT
+    assert file_classify("sources/notes.md") == FileDecision.CALIBRE
+    assert file_classify("sources/notes.txt") == FileDecision.CALIBRE
+    assert file_classify("sources/notes.rst") == FileDecision.CALIBRE
     assert file_classify("sources/blob.xyz") == FileDecision.UNSUPPORTED
 
 
-def test_parse_copies_text_to_md_mirror(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_parse_converts_text_with_calibre(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("sources/notes.txt").write_text("hello text", encoding="utf-8")
+    converted_jobs: list[tuple[str, str]] = []
+
+    def fake_calibre(jobs: list[tuple[str, str]]) -> list[str]:
+        converted_jobs.extend(jobs)
+        for _input, output in jobs:
+            Path(output).parent.mkdir(parents=True, exist_ok=True)
+            Path(output).touch()
+        return []
+
+    def fake_which(_tool: str) -> str:
+        return "/bin/true"
+
+    monkeypatch.setattr("shutil.which", fake_which)
+    monkeypatch.setattr(convert_mod, "calibre_to_pdf", fake_calibre)
     calls = _capture(monkeypatch)
     parse_mod.parse(["sources/*"])
-    assert Path(".parses/notes.md").read_text(encoding="utf-8") == ("SOURCE: original=sources/notes.txt\n\n---Page: 1---\n\nhello text")
-    assert calls == []
+    assert converted_jobs == [("sources/notes.txt", ".conversions/notes.pdf")]
+    assert calls[0] == [(".conversions/notes.pdf", "sources/notes.txt")]
 
 
 def test_parse_reports_unsupported(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -293,6 +311,24 @@ def test_conversion_cache_reused(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch
     assert calls[0] == [(".conversions/doc.pdf", "sources/doc.docx")]
 
 
+def test_citation_cache_reused(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    Path("sources/doc.docx").touch()
+    Path(".citations").mkdir()
+    Path(".citations/doc.pdf").touch()
+    calls = _capture(monkeypatch)
+
+    def fail_if_called(_jobs: list[tuple[str, str]]) -> list[str]:
+        raise AssertionError("office conversion should be cached")
+
+    def fake_which(_tool: str) -> str:
+        return "/bin/true"
+
+    monkeypatch.setattr("shutil.which", fake_which)
+    monkeypatch.setattr("rage.convert.office_batch_to_pdf", fail_if_called)
+    parse_mod.parse(["sources/*"])
+    assert calls[0] == [(".citations/doc.pdf", "sources/doc.docx")]
+
+
 def test_conversion_failure_does_not_abort(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("sources/doc.docx").touch()
     Path("sources/ok.pdf").touch()
@@ -327,10 +363,70 @@ def test_pdf2md_writes_atomically(_rag_dir: Path, monkeypatch: pytest.MonkeyPatc
         def convert(self, _file: str) -> Iterator[tuple[int, _Page]]:
             yield 0, _Page("hello")
 
+    called: list[tuple[str, Path, list[tuple[int, _Page]]]] = []
+
+    def fake_write(convert_file: str, citation_file: Path, pages: list[tuple[int, _Page]]) -> None:
+        called.append((convert_file, citation_file, pages))
+        citation_file.parent.mkdir(parents=True, exist_ok=True)
+        citation_file.write_bytes(b"%PDF-1.7")
+
     monkeypatch.setattr(parse_mod, "_conv", FakeConverter())
+    monkeypatch.setattr(parse_mod, "_write_searchable_pdf", fake_write)
     parse_mod._pdf2md("sources/a.pdf", "sources/a.pdf")
-    assert Path(".parses/a.md").read_text(encoding="utf-8") == ("SOURCE: original=sources/a.pdf\n\n---Page: 1---\n\nhello")
+    assert Path(".parses/a.md").read_text(encoding="utf-8") == (
+        "SOURCE: original=sources/a.pdf; converted=.citations/a.pdf\n\n---Page: 1---\n\nhello"
+    )
+    assert Path(".citations/a.pdf").read_bytes() == b"%PDF-1.7"
+    assert called[0][0] == "sources/a.pdf"
+    assert called[0][1] == Path(".citations/a.pdf")
     assert not list(Path(".parses").glob("*.tmp"))
+
+
+def test_write_searchable_pdf_atomic(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    added: list[tuple[object, _Page]] = []
+    saved_paths: list[str] = []
+
+    class FakeSearchablePDF:
+        def add(self, gray: object, page: _Page) -> None:
+            added.append((gray, page))
+
+        def save(self, path: str) -> None:
+            saved_paths.append(path)
+            Path(path).write_bytes(b"%PDF-1.7")
+
+    def fake_images(_path: str) -> Iterator[object]:
+        yield "img0"
+        yield "img1"
+
+    monkeypatch.setattr(parse_mod, "SearchablePDF", FakeSearchablePDF)
+    monkeypatch.setattr(parse_mod, "iter_page_images", fake_images)
+    pages = [(0, _Page("a")), (1, _Page("b"))]
+    citation = Path(".citations/a.pdf")
+    parse_mod._write_searchable_pdf("sources/a.pdf", citation, pages)
+    assert citation.read_bytes() == b"%PDF-1.7"
+    assert added == [("img0", pages[0][1]), ("img1", pages[1][1])]
+    assert len(saved_paths) == 1
+    assert saved_paths[0].endswith(".tmp")
+    assert not list(Path(".citations").glob("*.tmp"))
+
+
+def test_write_searchable_pdf_rejects_page_count_mismatch(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class FakeSearchablePDF:
+        def add(self, gray: object, page: object) -> None:
+            pass
+
+        def save(self, path: str) -> None:
+            Path(path).write_bytes(b"%PDF-1.7")
+
+    def fake_images(_path: str) -> Iterator[object]:
+        yield "img0"
+
+    monkeypatch.setattr(parse_mod, "SearchablePDF", FakeSearchablePDF)
+    monkeypatch.setattr(parse_mod, "iter_page_images", fake_images)
+    pages = [(0, _Page("a")), (1, _Page("b"))]
+    with pytest.raises(ValueError, match="shorter"):
+        parse_mod._write_searchable_pdf("sources/a.pdf", Path(".citations/a.pdf"), pages)
+    assert not Path(".citations/a.pdf").exists()
 
 
 def test_pdf2md_leaves_no_partial_output_on_failure(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -343,6 +439,7 @@ def test_pdf2md_leaves_no_partial_output_on_failure(_rag_dir: Path, monkeypatch:
     with pytest.raises(RuntimeError, match="boom"):
         parse_mod._pdf2md("sources/a.pdf", "sources/a.pdf")
     assert not Path(".parses/a.md").exists()
+    assert not Path(".citations/a.pdf").exists()
     assert not list(Path(".parses").glob("*.tmp"))
 
 

@@ -57,6 +57,9 @@ def test_index_prunes_stale_and_indexes(_rag_dir: Path, monkeypatch: pytest.Monk
     Path(".parses/notes.txt").write_text("not a mirror")
     Path(".parses/.zvec-grep").mkdir()
     Path(".parses/.zvec-grep/index").touch()
+    Path(".citations/sub").mkdir(parents=True)
+    Path(".citations/sub/a.pdf").write_text("kept")
+    Path(".citations/stale.pdf").write_text("stale")
 
     calls = _fake_run(monkeypatch, stdout="indexed\n")
     result = runner.invoke(app, ["index"])
@@ -67,6 +70,8 @@ def test_index_prunes_stale_and_indexes(_rag_dir: Path, monkeypatch: pytest.Monk
     assert Path(".parses/sub/a.md").exists()
     assert Path(".parses/notes.txt").exists()
     assert Path(".parses/.zvec-grep/index").exists()
+    assert not Path(".citations/stale.pdf").exists()
+    assert Path(".citations/sub/a.pdf").exists()
 
 
 def test_index_forwards_stderr_and_propagates_failure(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:

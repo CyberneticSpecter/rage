@@ -25,6 +25,7 @@ classifiers = [
 ]
 dependencies = [
     "myna-ocr>=1.1.1",
+    "numpy>=2.0",
     "typer>=0.32.0",
     "python-dotenv>=1.2.5",
     "pydantic-settings>=2.16.4",

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import typer
 
-from rage.constants import CONVERSION_DIR, PARSE_DIR, CITATION_DIR
+from rage.constants import CITATION_DIR, CONVERSION_DIR, PARSE_DIR
 from rage.zg_runner import run_zg
 
 app = typer.Typer(help="Clean RAG directory data.")

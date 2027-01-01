@@ -4,12 +4,14 @@ from pathlib import Path
 
 from rage.constants import CITATION_DIR, CONVERSION_DIR, PARSE_DIR, SOURCE_DIR
 
+
 def get_mirror_parse_file(src_file: str) -> Path:
     """Get the mirror PARSE_DIR file of a SOURCE_DIR file.
 
     PARSE_DIR is designed to mirror the filepaths in SOURCE_DIR just in markdown form.
     """
     return Path(PARSE_DIR) / Path(src_file).relative_to(SOURCE_DIR).with_suffix(".md")
+
 
 def get_mirror_citation_file(src_file: str) -> Path:
     """Get the mirror CITATION file of a SOURCE_DIR file.
@@ -36,10 +38,12 @@ def prune_stale_files() -> None:
     Manual changes in the SOURCE_DIR can make some parse/citation dir data stale.
     This function deletes the stale files.
     """
-    allowed = {get_mirror_parse_file(str(source_file)) for source_file in Path(SOURCE_DIR).rglob("*") if source_file.is_file()}
+    sources = [str(source_file) for source_file in Path(SOURCE_DIR).rglob("*") if source_file.is_file()]
+    allowed_parses = {get_mirror_parse_file(source_file) for source_file in sources}
+    allowed_citations = {get_mirror_citation_file(source_file) for source_file in sources}
     for parsed_file in Path(PARSE_DIR).rglob("*.md"):
-        if parsed_file not in allowed:
+        if parsed_file not in allowed_parses:
             parsed_file.unlink()
-    for parsed_file in Path(CITATION_DIR).rglob("*.pdf"):
-        if parsed_file not in allowed:
-            parsed_file.unlink()
+    for citation_file in Path(CITATION_DIR).rglob("*.pdf"):
+        if citation_file not in allowed_citations:
+            citation_file.unlink()

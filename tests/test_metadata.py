@@ -14,7 +14,7 @@ runner = CliRunner()
 
 MIRROR = "\n".join(
     [
-        "SOURCE: original=sources/philosophy/a.pdf; converted=.conversions/philosophy/a.pdf",
+        "SOURCE: original=sources/philosophy/a.pdf; converted=.citations/philosophy/a.pdf",
         "",
         "---Page: 1---",
         "",
@@ -61,7 +61,7 @@ def test_page_at_scans_backwards() -> None:
 def test_inject_url_source(_rag_dir: Path) -> None:
     metadata_mod.inject_url_source("sources/philosophy/a.pdf", "https://example.org/a")
     lines = Path(".parses/philosophy/a.md").read_text(encoding="utf-8").splitlines()
-    assert lines[0] == ("SOURCE: original=sources/philosophy/a.pdf; converted=.conversions/philosophy/a.pdf; url=https://example.org/a")
+    assert lines[0] == ("SOURCE: original=sources/philosophy/a.pdf; converted=.citations/philosophy/a.pdf; url=https://example.org/a")
     assert lines[1:] == MIRROR.splitlines()[1:]
     # Re-injecting replaces the value instead of duplicating the field.
     metadata_mod.inject_url_source("sources/philosophy/a.pdf", "https://example.org/b")
@@ -78,18 +78,18 @@ def test_get_retrieval_metadata(_rag_dir: Path, capsys: pytest.CaptureFixture[st
     meta = metadata_mod.get_retrieval_metadata("sources/philosophy/a.pdf", 3, 8)
     assert (meta.page_start, meta.page_end) == (1, 2)
     assert meta.source_path == "sources/philosophy/a.pdf"
-    assert meta.citation_path == ".conversions/philosophy/a.pdf"
+    assert meta.citation_path == ".citations/philosophy/a.pdf"
     assert meta.url == "https://example.org/a"
     assert json.loads(capsys.readouterr().out)["page_end"] == 2
 
 
-def test_get_retrieval_metadata_no_conversion_or_url(_rag_dir: Path) -> None:
+def test_get_retrieval_metadata_no_url(_rag_dir: Path) -> None:
     Path(".parses/philosophy/a.md").write_text(
-        "SOURCE: original=sources/philosophy/a.pdf\n\n---Page: 1---\n\nx",
+        "SOURCE: original=sources/philosophy/a.pdf; converted=.citations/philosophy/a.pdf\n\n---Page: 1---\n\nx",
         encoding="utf-8",
     )
     meta = metadata_mod.get_retrieval_metadata("sources/philosophy/a.pdf", 1, 4)
-    assert meta.citation_path == "sources/philosophy/a.pdf"
+    assert meta.citation_path == ".citations/philosophy/a.pdf"
     assert meta.url is None
 
 
@@ -131,8 +131,11 @@ def test_screenshot_page_pdf(_rag_dir: Path) -> None:
     source = Path("sources/philosophy/a.pdf")
     source.parent.mkdir(parents=True, exist_ok=True)
     _write_pdf(source, pages=2)
+    citation = Path(".citations/philosophy/a.pdf")
+    citation.parent.mkdir(parents=True, exist_ok=True)
+    citation.write_bytes(source.read_bytes())
     Path(".parses/philosophy/a.md").write_text(
-        "SOURCE: original=sources/philosophy/a.pdf\n\n---Page: 1---\n\nx",
+        "SOURCE: original=sources/philosophy/a.pdf; converted=.citations/philosophy/a.pdf\n\n---Page: 1---\n\nx",
         encoding="utf-8",
     )
     metadata_mod.screenshot_page("sources/philosophy/a.pdf", 2, "shots")
@@ -149,8 +152,11 @@ def test_screenshot_page_rejects_non_pdf(_rag_dir: Path) -> None:
     source = Path("sources/philosophy/a.pdf")
     source.parent.mkdir(parents=True, exist_ok=True)
     Image.new("L", (8, 6), 200).save(source, format="PNG")  # bytes are an image
+    citation = Path(".citations/philosophy/a.pdf")
+    citation.parent.mkdir(parents=True, exist_ok=True)
+    citation.write_bytes(source.read_bytes())
     Path(".parses/philosophy/a.md").write_text(
-        "SOURCE: original=sources/philosophy/a.pdf\n\n---Page: 1---\n\nx",
+        "SOURCE: original=sources/philosophy/a.pdf; converted=.citations/philosophy/a.pdf\n\n---Page: 1---\n\nx",
         encoding="utf-8",
     )
     with pytest.raises(typer.Exit) as excinfo:
