@@ -277,6 +277,7 @@ This would also delete the zg vector index.
 ## Under the Hood
 <details>
 <summary>Technical Design</summary>
+
 ### During `rag parse`
 1. Every documents get converted to PDF or image files (via either calibre, blood-browser, pillow, or libre-office based on file type). New converted files are kept in `.conversions/`. 
 2. Every pdf and image files from `sources/` and `.conversions` get parsed by [myna-ocr](https://github.com/BevinV/myna-ocr) (which supports primarily pdf and images). This repo postprocesses the output to create "paginated" markdown (using ---Page: X--- delimiters) where page corresponds to the pdf. Also for every parsing an output searchable pdf is also created and kept under `.citations/`. The parsed markdown themselves are kept under `parses/`. Each directory mirrors the sub-path within `sources/`. Source metadata is also injected into the parses so that they can be fetched later when search on the parses.
@@ -300,6 +301,7 @@ A: It's ideal for a local-first tool. It is a middle-ground between more resourc
 **Q2: Why turn *literally* everything to pdf in the end?**
 
 Partly this follows the same strategy of `liteparse` which too turns most documents like docx/pptx with pdf - then uses the same downstream operations. However, there is less justification when the input is itself markdown/txt. Turning them into pdf (with Pandoc+typst) and then parsing them back to markdown is insane. I still chose to be insane for one reason. Having a uniform citation visualization + pagination system. PDF comes with pagination that allows more structured exploration for agents and also for citations provide a "jumpt to page" ability (especially in absence of use of byte range or bounding boxes for citation which requires more plumbing). I was thinking about building off from this a citation visualization hack of some sort - which would then only require maintaining a pdf browser and programmtic connection to it whenever a citation is clicked. Primarily for this potential simplification, I made some of these insane choices. 
+</details>
 
 ## Limitation:
 1. Given that this is only a CLI tool agnostic to any particular agent interface, the citation useability is limited. In `herdr` it should still generate clickable citation links (`ctrl+left click`) but it would, at best, open the cited pdf representation in your default pdf viewer. It may not jump into the relevant page and you would manually need to do that by reading the citation description. 
