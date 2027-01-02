@@ -9,7 +9,7 @@ Local-first minimal CLI for Retrieval Augmented Generation (for AI agents and ma
 * Maintain a mirrored `parses` directory of source files as markdown. Enables search on that directory via [zg](https://github.com/zvec-ai/zvec-grep), grep/fff and co.
 * Tools for agents to dynamically read page text/visualize page image (for garbled parses) and retrieve metadata (page, source file, citation path) from line ranges returned by `zg` or other bash tools (allowing [RLM](https://arxiv.org/abs/2512.24601) and agentic RAG)
 * Searchable PDF representation maintained (mirroring source file directory) for all raw documents, which can be used for visual citation via page number, document name, and quotes that agents can design.
-* [RAG skill](skills/rag) for agents on how to run this workflow.
+* [RAG skill](skills/rag.SKILL.md) for agents on how to run this workflow.
 
 ## Why this?
 
@@ -272,7 +272,9 @@ This would also delete the zg vector index.
 ### Cautions
 1. Avoid base file name collisions in `sources/`. Two files with the same basename in the same directory with different extensions will create undesired side-effect. 
 2. `rag parse` uses the earlier parses as cache. So when you add a new file, it will only parse the new file not the old ones even if they matches your glob. If you can to update the older parse, you can use `rag-clean parse-data`. 
-2. Be careful with extension-sensitive globs like "sources/philosophy/*.pdf" during parsing. This is because all documents become markdown in `parses/`. So to have a counterpart glob during `zg search` you will need to do something like `-g "philosophy/*.md"` with `cd parse && zg <query>`. But since even epub, docx and others will also be .md this will capture more than just the pdf. So if your target is to "search only documents that were originally pdfs in a directory", this is currently not possible as cleanly. 
+3. Be careful with extension-sensitive globs like "sources/philosophy/*.pdf" during parsing. This is because all documents become markdown in `parses/`. So to have a counterpart glob during `zg search` you will need to do something like `-g "philosophy/*.md"` with `cd parse && zg <query>`. But since even epub, docx and others will also be .md this will capture more than just the pdf. So if your target is to "search only documents that were originally pdfs in a directory", this is currently not possible as cleanly.
+4. Use with other document QA tools like [pi-docparser](https://pi.dev/packages/pi-docparser) is not recommended - as this can create multiple ways of doing similar things which can confuse the agent or make it choose less-optimal paths. 
+5. If you are already using `zg` for a different purpose like coding use with coding-specialized emebeddings, the integration with this RAG CLI can be awkward. You may need to specify in prompt for the agent to explicitly specify the embedding to use for the other non-RAG use cases keeping the default for the RAG use.
 
 ## Under the Hood
 <details>
@@ -307,6 +309,7 @@ Partly this follows the same strategy of `liteparse` which too turns most docume
 1. Given that this is only a CLI tool agnostic to any particular agent interface, the citation useability is limited. In `herdr` it should still generate clickable citation links (`ctrl+left click`) but it would, at best, open the cited pdf representation in your default pdf viewer. It may not jump into the relevant page and you would manually need to do that by reading the citation description. 
 2. The tool keeps a lot of mirrored copy of the same file. Example, one source epub can become a converted pdf in `.conversions` and then also a searchable pdf in `.citations` and then a markdown parse in `parses`. `.conversions` will get cleaned up during indexing, but still it can at least 2x at your storage.  
 3. It is designed to be local first and mainly for around 1-20 documents RAG. The skill specifies using generous timeout - around 30 minutes. You may need more for large scale jobs. For more large scale, you can still pre-index your RAG folder manually (with `rag parse` and `rag index`) - and then give it to the agent to be more efficient and not be bit by timeout issues with agent tools. WARNING: `zg` (as of writing this) have no checkpointing/caching if an index is broken midway.
+4. CLI tools with calibre/libreoffice conversion support can be painful to setup for agent use in a sandboxed environment. There can be generally more risks in making full CLI available to the model. For instance the agent is free to change zg config that is undesired and pollute future use. A mcp may provide better isolation and security control.
 
 ## AI use Disclosure
 Some local AI like `deepseek flash 4.1 1214`, `Hy4.1 flash`, and `Muse Glimmer 1.5` were used with Pi as assistance.
