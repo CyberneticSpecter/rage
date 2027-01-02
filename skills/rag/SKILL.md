@@ -98,7 +98,7 @@ From these tools, you get search hits with parsed file names and relevant line r
 You can use them to get further metadata with `rag retrieval-metadata --parse-file=<parse-file, e.g. parses/philosophy/descartes.md> --line-start=<line-start> --line-end=<line-end>`. This returns metadata such as the corresponding source file in `sources/`, the link to use for citation (`citation_path`), the page number range intersecting those lines, and so on.
 
 ### Page Navigation
-All the data is paginated, so you may also want to investigate a specific page in isolation. For example, once you know that a relevant line range belongs to page x, you may want to read the full page, or check earlier pages for broad topical understanding.
+All the data is paginated, so you may also want to investigate a specific page in isolation. For example, once you know that a relevant line range belongs to page x (via `rag retrieval-metadata`), you may want to read the full page, or check the initial pages for broad topical understanding.
 
 For that, use:
 
@@ -107,6 +107,8 @@ For that, use:
 When the parsed text is garbled due to upstream parsing or OCR issues (especially with equations or tables), or if the content is visual (such as a chart), you should screenshot the page:
 
 `rag screenshot-page --source-file=<source file, e.g. sources/philosophy/descartes.pdf> --page-no=<page-no>`
+
+NOTE: page number here is the 1-indexed parsed page numbers or pdf viewer page numbers: not any printed page number. It is not possible to navigate based on that. Although, often printed page numbers (if any) is at some short +k distance from the parsed page number - as a rule of thumb.
 
 # Final Grounded Answer Generation
 You can use the above steps freely in an agentic manner. If you have web access, you can download new documents and parse them after an initial search, and so on.

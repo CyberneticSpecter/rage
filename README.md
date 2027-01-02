@@ -5,16 +5,28 @@ Local-first minimal CLI for Retrieval Augmented Generation (for AI agents and ma
 ## What it offers
 
 * Support all kinds of documents for RAG (pdfs, images, html, office extensions: doc, docx, pptx etc., text-like files: .md, txt, rts etc., calibre supported formats like epub, mobi, azw etc.,) (for full support see [here](src/rage/file_classify.py))
-* Parsing via [Myna-OCR](https://github.com/BevinV/myna-ocr) - PDF parsing based on a strong, lite neural OCR that can run on CPU. We generate markdown with pagination marker for citation.
-* Maintain a mirrored `parses` directory of source files.
-* Enables search via [zg](https://github.com/zvec-ai/zvec-grep) and grep/fff and co.
-* Tools for agents to dynamically read page text/visualize page image (for garbled parses) and retrieve metadata (page, source file, citation path) from line ranges returned by `zg`.
+* Parsing via [Myna-OCR](https://github.com/BevinV/myna-ocr) - PDF parsing based on a strong, lite, neural OCR (uses pre-existing text-layer if available) that can run on CPU. We generate markdown with pagination marker for citation.
+* Maintain a mirrored `parses` directory of source files as markdown. Enables search on that directory via [zg](https://github.com/zvec-ai/zvec-grep), grep/fff and co.
+* Tools for agents to dynamically read page text/visualize page image (for garbled parses) and retrieve metadata (page, source file, citation path) from line ranges returned by `zg` or other bash tools.
 * Searchable PDF representation maintained (mirroring source file directory) for all raw documents, which can be used for visual citation via page number, document name, and quotes that agents can design.
-* RAG skills for agents on how to run this workflow.
+* [RAG skill](skills/rag) for agents on how to run this workflow.
 
-## Why this? (Long Story)
+## Why this?
 
-There are a lot of RAG CLI and UI tools already available. But, as of writing this README (1/1/2027) one feature often tend to fall short: the document parsing foundation. Most tend to use just pdfium/fitz-style solutions for pdf - which are not robust for parsing layout structures, tables, and equations. 
+There are a lot of RAG CLI and UI tools already available. But they tend to fall short on one or more key aspects:
+
+* Limited coverage of document support (e.g. not supporting epub/mobi)
+* Reliance on weak pdf parsing (pdfium/fitz) that can garble equations/tables/charts or reliance of heavy parsing with Docling/MinerU or no parsing support at all.
+* Lack of tools for an agentic RAG era - e.g. search via grep/fff (grepseek), navigate particular page numbers (e.g. find table of contents and adjust search accordingly), or dynamically visualize a page when the parsing is garbled or the content is a chart/image or mix-match with web-search (not just local RAG).
+* Limited citation/grounding support. 
+* Weak search system (no hybrid search with modern embedding). 
+
+<details>
+<summary>Long story why it came to this</summary>
+
+There are a lot of RAG CLI and UI tools already available. 
+
+But, as of writing this README (1/1/2027) one feature often tend to fall short: the document parsing foundation. Most tend to use just pdfium/fitz-style solutions for pdf - which are not robust for parsing layout structures, tables, and equations. 
 
 Now, some tools, do support integration with Docling/MinerU and such. And, yes, they may be the best we can get in the open, but it can require separate serving or can be on the slower side in parsing - competing with memory if already a large local LLM is loaded (e.g. in Apple's unified memory).
 
@@ -28,19 +40,74 @@ But I started to face some limitations:
 
 A temporary solution that I had been using was:
 
-* Use a custom modification of a [pi-docparser fork](https://github.com/inno1314/pi-docparser) for document parsing.
-* Use `zg` + grep/ffgrep etc. for RAG search (Pi given direct access to `zg` CLI)
+* Use a custom modification of a [pi-docparser fork](https://github.com/inno1314/pi-docparser) for document parsing to support by default higher page parsing and OCRia Nano 1.5.
+* Use `zg` + grep/ffgrep (`pi-fff` for instance) etc. for RAG search (Pi given direct access to `zg` CLI)
 
 And this hanged together by a hand-made skill. That worked well but it is clumsy:
 
-* It required essentially almsot writing pseudocode in natural language in skill on how to manage a RAG directory - e.g. where the parsed data are maintained and so on. Ideally these should be done internally withing tool call. But this is the consequence of combining two independent tools.
-* I also wanted citations - at least pointing to pages. But `zg` itself cannot return page - it is just working on full markdown parses and it has no conception of a page here. This required asking the agent to do some regex hack to search for page marker that pi-docparser injects. Works. But a clumsy hack.
+* It required overrelying on the agents to do some work - e.g. instead of calling a simple tool, the agent has to write a code to look up page number via regex based on instructions in skill.
 
-To remove the burden of maintaining some side modification of pi-docparser which itself may get out of sync with upstream liteparse again, I was considered whether I can just ask Pi to directly use liteparse CLI for parsing but then there was another issue - liteparse does not inject page number at all in their parses. pi-docparser handled it and injected them in post. I could do the same, but then it's not an existing out-of-the-box solution. 
+To remove the burden of maintaining some side modification of pi-docparser which itself may get out of sync with upstream liteparse again, I was considering whether I can just ask Pi to directly use liteparse CLI for parsing but then there was another issue - liteparse does not inject page number at all in their parses. pi-docparser handled it and injected them in post. Making it hard to just use liteparse directly.
 
-Moreover, we still did not solve the lacking support of epub and such.
+I also explored some UI solutions:
 
-So, I decided to just build a CLI myself to fill in these gaps. 
+* Openwebui: It's nice (albiet the UI can have some awkwardness and a couple of catches here and there) - highly customizable. In theory, I can still have all the desiredata with it by setting external service for parsing. But either way, it's inbuilt parsing is still pdfium/fitz based. I did add a tool for agents to visualize and summarize the content - effectively allowing OCR via sub-agent of sorts -- which works mostly but a bit ad hoc. Overall, I will probably still keep using Openwebui, but I do like the free flow use of coding agents in the terminal - so still wanted something that can integrate with terminal coding agents better like Pi. The other point is that pi-web-access (or its lean version) is pretty good. I set a fallback mechanism where it tries non api exa, then non api parallel-mcp as fallback, then keenable, ddgs etc. This works quite powerfully. OpenWebUI seems weaker on this aspect - there is no fallback mechanism or non-api based exa/parallel-mcp setup. I was also considering SearchXNG but it's also painful to setup and my local agent also warned of limitations of it from bot blocking/captchas that can arise with it. I did set up RustXNG and the experience was not so good. There is probably some config you can hack around, but that's another separate ordeal. Anecdotally, it did seem pi with web-access was able to find and research more niche but appropriate items more consistently than openwebui with ddgs+auto.
+
+* Unsloth: I do like the direction it is moving. This seems very promising. But ultimately, it's less customizeable than openwebui. It's RAG also seemed more basic. For instance, on asking for a summary, it seemed to be relying on hybrid search with awkward queries - instead of navigating particular early pages for topical understanding. I even probed about it, and it seems it can use fitz in python code mode and do a lot of stuff, but it does not seem to be set up for a convenient access and the agent can be lazy. In openwebui the agent actually seemed to use more tools - including grep tools, visualization tool and the answer quality seemed a bit better (anecdotal/subjective). But otherwise, Unsloth is very strong as low-friction user-friendly app that just works out-of-the-box. 
+
+Either way, I liked both of them, but neither left me completely satisfied.
+
+So, overall, I decided to just build a CLI myself to fill in these gaps.
+</details>
+
+## Usage Guide
+
+Let's say you have a directory `rag_dir`.
+All you need to do is keep files that you want to investigate under `rag_dir/sources/`.
+You can use any sub-directory structure inside `sources/`.
+
+That's it and you are ready to use the rag tool.
+
+Go to your rag directory with the `sources/` folder
+
+```bash
+cd rag_dir
+```
+
+Parse everything:
+
+```bash
+rag parse "sources/**"
+```
+
+(alternatively parse a subset of files using glob patterns - see `rag parse --help`)
+
+
+Once parsed, there will be a mirror of the source documents under `parses/` in the rag directory. Everything will be parsed as a "paginated" markdown (page numbered by a special marker). There will be also a `.citation/` folder (hidden) as a mirror of the source documents but as search-able pdfs (everything becomes pdf).
+
+
+Next run:
+
+```bash
+rag index
+```
+
+This will index your parsed files with `zg` making it ready to search.
+
+Then you can do any retrieval using `cd parses && zg <query>` or use other grep tools. 
+
+Rest of the tools are primarily for AI agents.
+
+Add the [rag skill](skills/rag/SKILL.md) to your favorite coding agent with access to `zg` and `rag` CLI (from this repo) and it should be good to go. The skill is also useful for humans for expanded understanding of the intended workflow.
+
+
+### Cleanup
+
+This section is primarily for humans (These clean up operations are better done with human deliberation and explicit intent rather than willy nilly by agents). In a RAG directory
+
+Use `rag-clean index-data` - to clean the existing zg index - if you need to update your vector index or rebuild them (`rag index`).
+
+## High Level Architecture:
 
 
 
@@ -79,7 +146,9 @@ The index, converted artifacts, and citations stay local, inspectable, and repro
 ### Install
 
 ```sh
-pip install rage
+git clone 
+cd 
+uv tool install .
 ```
 
 ### Pre-requisites
@@ -141,8 +210,18 @@ Set these environment variables as needed (`.env.example` shows the expected nam
 
 Note: If you are in some sandbox like seabelt, you may need to set: QTWEBENGINE_DISABLE_SANDBOX=1 in the env.
 
-
 ### Agent Integration
+
+Add the [rag skill](skills/rag/SKILL.md) for your favorite agent and provide it access to this CLI and zg.
+Also recommended:
+* Keep sub-agents tool available (e.g. pi-lean-sub-agent for pi)
+* Keep some fff-search tool (e.g pi-fff) (for typo-resistant grepseek)
+* Keep web-access (e.g. pi-lean-web-access) for combining RAG with web search - allowing RAG on web-downloaded documents dynamically.
+
+But ultimately it's upto you. 
+Ultimately, it's also recommended to modify the SKILL.md based on your custom need (for example it suggests a few things about sub-agents/fff/web-access - which you can remove if you don't use them).
+
+### The Agent Workflow at a Glance
 
 Agents can drive the local RAG directory from the shell:
 
