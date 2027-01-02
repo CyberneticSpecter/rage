@@ -222,9 +222,7 @@ I am primarily using [Pi](https://pi.dev/) as the coding agent.
 * Keep sub-agents tool available to the agents (e.g. [pi-lean-subagent](https://github.com/awesamarth/pi-lean-subagents) for pi) as some instructions in the skill suggests using it.
 * (Less important) Keep some fff-search tool (e.g [pi-fff](https://pi.dev/packages/@ff-labs/pi-fff)) (for typo-resistant grepseek style exploration)
 * Keep web-access (e.g. [pi-web-access-lean](https://pi.dev/packages/@ssk_dev/pi-web-access-lean?name=pi-web)) for combining RAG with web search - allowing RAG on web-downloaded documents on demand.
-* Read [rag skill](skills/rag/SKILL.md) yourself too; to better understand the agent workflow, and adjust instructions for your custom need.
-But ultimately it's upto you. 
-Ultimately, it's also recommended to modify the [SKILL.md](skills/rag/SKILL.md) based on your custom need (for example it suggests a few things about sub-agents/fff/web-access - which you can remove if you don't use them).
+* Read [rag skill](skills/rag/SKILL.md) yourself too; to better understand the agent workflow, and adjust instructions for your custom need (for example it suggests a few things about sub-agents/fff/web-access - which you can remove if you don't use them)..
 
 For transparency, I am also sharing a modified version of my [APPEND_SYSTEM.md](APPEND_SYSTEM.md) prompt (which also adds some emphasis on when to use RAG) that I use for Pi. You can modify it for your own need.
 
