@@ -231,3 +231,5 @@ __marimo__/
 
 # scrarch workspace
 .scratch/
+
+.DS_Store
