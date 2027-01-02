@@ -128,7 +128,7 @@ def inject_url_source(
 
 
 def get_retrieval_metadata(
-    parse_file: Annotated[str, typer.Option("--parse-file", help="The exact `.parses/*.xyz` file to inspect.")],
+    parse_file: Annotated[str, typer.Option("--parse-file", help="The exact `parses/*.xyz` file to inspect.")],
     line_start: Annotated[int, typer.Option("--line-start", help="Starting line of the relevant section (1-indexed).")],
     line_end: Annotated[int, typer.Option("--line-end", help="Ending line of the relevant section (1-indexed).")],
 ) -> RetrievalMetadata:

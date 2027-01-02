@@ -51,12 +51,12 @@ def test_index_no_parses_dir(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) ->
 def test_index_prunes_stale_and_indexes(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("sources/sub").mkdir(parents=True)
     Path("sources/sub/a.pdf").touch()
-    Path(".parses/sub").mkdir(parents=True)
-    Path(".parses/sub/a.md").write_text("kept")
-    Path(".parses/stale.md").write_text("stale")
-    Path(".parses/notes.txt").write_text("not a mirror")
-    Path(".parses/.zvec-grep").mkdir()
-    Path(".parses/.zvec-grep/index").touch()
+    Path("parses/sub").mkdir(parents=True)
+    Path("parses/sub/a.md").write_text("kept")
+    Path("parses/stale.md").write_text("stale")
+    Path("parses/notes.txt").write_text("not a mirror")
+    Path("parses/.zvec-grep").mkdir()
+    Path("parses/.zvec-grep/index").touch()
     Path(".citations/sub").mkdir(parents=True)
     Path(".citations/sub/a.pdf").write_text("kept")
     Path(".citations/stale.pdf").write_text("stale")
@@ -64,12 +64,12 @@ def test_index_prunes_stale_and_indexes(_rag_dir: Path, monkeypatch: pytest.Monk
     calls = _fake_run(monkeypatch, stdout="indexed\n")
     result = runner.invoke(app, ["index"])
     assert result.exit_code == 0, result.output
-    assert calls["cmd"] == ["zg", "--index", ".parses/"]
+    assert calls["cmd"] == ["zg", "--index", "parses/"]
     assert calls["kwargs"] == {}
-    assert not Path(".parses/stale.md").exists()
-    assert Path(".parses/sub/a.md").exists()
-    assert Path(".parses/notes.txt").exists()
-    assert Path(".parses/.zvec-grep/index").exists()
+    assert not Path("parses/stale.md").exists()
+    assert Path("parses/sub/a.md").exists()
+    assert Path("parses/notes.txt").exists()
+    assert Path("parses/.zvec-grep/index").exists()
     assert not Path(".citations/stale.pdf").exists()
     assert Path(".citations/sub/a.pdf").exists()
 
@@ -77,8 +77,8 @@ def test_index_prunes_stale_and_indexes(_rag_dir: Path, monkeypatch: pytest.Monk
 def test_index_propagates_failure(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("sources").mkdir()
     Path("sources/a.pdf").touch()
-    Path(".parses").mkdir()
-    Path(".parses/a.md").write_text("x")
+    Path("parses").mkdir()
+    Path("parses/a.md").write_text("x")
     calls = _fake_run(monkeypatch, returncode=2, stdout="out\n", stderr="boom\n")
     result = runner.invoke(app, ["index"])
     assert result.exit_code == 2
@@ -88,8 +88,8 @@ def test_index_propagates_failure(_rag_dir: Path, monkeypatch: pytest.MonkeyPatc
 def test_index_missing_zg(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("sources").mkdir()
     Path("sources/a.pdf").touch()
-    Path(".parses").mkdir()
-    Path(".parses/a.md").write_text("x")
+    Path("parses").mkdir()
+    Path("parses/a.md").write_text("x")
 
     def fake_which(_name: str) -> None:
         return None
@@ -105,7 +105,7 @@ def test_index_status_ready(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> 
     calls = _fake_run(monkeypatch, stdout="  Coverage    100%\n")
     result = runner.invoke(app, ["index-status"])
     assert result.exit_code == 0, result.output
-    assert calls["cmd"] == ["zg", "--status", ".parses/", "--check-ready"]
+    assert calls["cmd"] == ["zg", "--status", "parses/", "--check-ready"]
     assert calls["kwargs"] == {}
 
 

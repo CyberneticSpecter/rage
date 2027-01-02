@@ -274,11 +274,11 @@ def test_parse_reports_unsupported(_rag_dir: Path, monkeypatch: pytest.MonkeyPat
 
 
 def test_conversion_cache_checked_independently(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # .parses/ mirror exists but .conversions/ does not: conversion is still
+    # parses/ mirror exists but .conversions/ does not: conversion is still
     # regenerated, while the parse stage skips the file.
     Path("sources/doc.docx").touch()
-    Path(".parses").mkdir()
-    Path(".parses/doc.md").touch()
+    Path("parses").mkdir()
+    Path("parses/doc.md").touch()
     converted: list[tuple[str, str]] = []
 
     def fake_office(jobs: list[tuple[str, str]]) -> list[str]:
@@ -346,8 +346,8 @@ def test_conversion_failure_does_not_abort(_rag_dir: Path, monkeypatch: pytest.M
 
 def test_parse_skips_already_parsed(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("sources/a.pdf").touch()
-    Path(".parses").mkdir()
-    Path(".parses/a.md").touch()
+    Path("parses").mkdir()
+    Path("parses/a.md").touch()
     Path(".citations").mkdir()
     Path(".citations/a.pdf").touch()
     calls = _capture(monkeypatch)
@@ -357,8 +357,8 @@ def test_parse_skips_already_parsed(_rag_dir: Path, monkeypatch: pytest.MonkeyPa
 
 def test_parse_reparses_when_citation_missing(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("sources/a.pdf").touch()
-    Path(".parses").mkdir()
-    Path(".parses/a.md").touch()
+    Path("parses").mkdir()
+    Path("parses/a.md").touch()
     calls = _capture(monkeypatch)
     parse_mod.parse(["sources/*.pdf"])
     assert calls[0] == [("sources/a.pdf", "sources/a.pdf")]
@@ -384,13 +384,11 @@ def test_pdf2md_writes_atomically(_rag_dir: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(parse_mod, "_conv", FakeConverter())
     monkeypatch.setattr(parse_mod, "_write_searchable_pdf", fake_write)
     parse_mod._pdf2md("sources/a.pdf", "sources/a.pdf")
-    assert Path(".parses/a.md").read_text(encoding="utf-8") == (
-        "SOURCE: original=sources/a.pdf; converted=.citations/a.pdf\n\n---Page: 1---\n\nhello"
-    )
+    assert Path("parses/a.md").read_text(encoding="utf-8") == ("SOURCE: original=sources/a.pdf; converted=.citations/a.pdf\n\n---Page: 1---\n\nhello")
     assert Path(".citations/a.pdf").read_bytes() == b"%PDF-1.7"
     assert called[0][0] == "sources/a.pdf"
     assert called[0][1] == Path(".citations/a.pdf")
-    assert not list(Path(".parses").glob("*.tmp"))
+    assert not list(Path("parses").glob("*.tmp"))
 
 
 def test_write_searchable_pdf_atomic(_rag_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -449,9 +447,9 @@ def test_pdf2md_leaves_no_partial_output_on_failure(_rag_dir: Path, monkeypatch:
     monkeypatch.setattr(parse_mod, "_conv", FailingConverter())
     with pytest.raises(RuntimeError, match="boom"):
         parse_mod._pdf2md("sources/a.pdf", "sources/a.pdf")
-    assert not Path(".parses/a.md").exists()
+    assert not Path("parses/a.md").exists()
     assert not Path(".citations/a.pdf").exists()
-    assert not list(Path(".parses").glob("*.tmp"))
+    assert not list(Path("parses").glob("*.tmp"))
 
 
 def test_calibre_to_pdf_is_serial_and_collects_failures(monkeypatch: pytest.MonkeyPatch) -> None:

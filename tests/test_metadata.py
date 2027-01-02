@@ -32,7 +32,7 @@ MIRROR = "\n".join(
 def _rag_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.chdir(tmp_path)
     Path(".rag").touch()
-    mirror = Path(".parses/philosophy")
+    mirror = Path("parses/philosophy")
     mirror.mkdir(parents=True)
     (mirror / "a.md").write_text(MIRROR, encoding="utf-8")
     return tmp_path
@@ -76,12 +76,12 @@ def test_page_at_scans_backwards() -> None:
 
 def test_inject_url_source(_rag_dir: Path) -> None:
     metadata_mod.inject_url_source("sources/philosophy/a.pdf", "https://example.org/a")
-    lines = Path(".parses/philosophy/a.md").read_text(encoding="utf-8").splitlines()
+    lines = Path("parses/philosophy/a.md").read_text(encoding="utf-8").splitlines()
     assert lines[0] == ("SOURCE: original=sources/philosophy/a.pdf; converted=.citations/philosophy/a.pdf; url=https://example.org/a")
     assert lines[1:] == MIRROR.splitlines()[1:]
     # Re-injecting replaces the value instead of duplicating the field.
     metadata_mod.inject_url_source("sources/philosophy/a.pdf", "https://example.org/b")
-    assert Path(".parses/philosophy/a.md").read_text(encoding="utf-8").splitlines()[0].endswith("; url=https://example.org/b")
+    assert Path("parses/philosophy/a.md").read_text(encoding="utf-8").splitlines()[0].endswith("; url=https://example.org/b")
 
 
 def test_inject_url_source_missing_mirror(_rag_dir: Path) -> None:
@@ -100,7 +100,7 @@ def test_get_retrieval_metadata(_rag_dir: Path, capsys: pytest.CaptureFixture[st
 
 
 def test_get_retrieval_metadata_no_url(_rag_dir: Path) -> None:
-    Path(".parses/philosophy/a.md").write_text(
+    Path("parses/philosophy/a.md").write_text(
         "SOURCE: original=sources/philosophy/a.pdf; converted=.citations/philosophy/a.pdf\n\n---Page: 1---\n\nx",
         encoding="utf-8",
     )
@@ -115,14 +115,14 @@ def test_inject_url_cli(_rag_dir: Path) -> None:
         ["inject-url", "--source-file", "sources/philosophy/a.pdf", "--url", "https://example.org/a"],
     )
     assert result.exit_code == 0, result.output
-    header = Path(".parses/philosophy/a.md").read_text(encoding="utf-8").splitlines()[0]
+    header = Path("parses/philosophy/a.md").read_text(encoding="utf-8").splitlines()[0]
     assert header.endswith("; url=https://example.org/a")
 
 
 def test_get_retrieval_metadata_cli(_rag_dir: Path) -> None:
     result = runner.invoke(
         app,
-        ["retrieval-metadata", "--parse-file", ".parses/philosophy/a.md", "--line-start", "3", "--line-end", "8"],
+        ["retrieval-metadata", "--parse-file", "parses/philosophy/a.md", "--line-start", "3", "--line-end", "8"],
     )
     assert result.exit_code == 0, result.output
     assert json.loads(result.output) == {
@@ -147,7 +147,7 @@ def test_read_page_not_found(_rag_dir: Path) -> None:
 
 
 def test_read_page_no_markers(_rag_dir: Path) -> None:
-    Path(".parses/philosophy/a.md").write_text(
+    Path("parses/philosophy/a.md").write_text(
         "SOURCE: original=sources/philosophy/a.txt\n\nplain text\nmore",
         encoding="utf-8",
     )
@@ -180,7 +180,7 @@ def test_screenshot_page_pdf(_rag_dir: Path) -> None:
     citation = Path(".citations/philosophy/a.pdf")
     citation.parent.mkdir(parents=True, exist_ok=True)
     citation.write_bytes(source.read_bytes())
-    Path(".parses/philosophy/a.md").write_text(
+    Path("parses/philosophy/a.md").write_text(
         "SOURCE: original=sources/philosophy/a.pdf; converted=.citations/philosophy/a.pdf\n\n---Page: 1---\n\nx",
         encoding="utf-8",
     )
@@ -201,7 +201,7 @@ def test_screenshot_page_rejects_non_pdf(_rag_dir: Path) -> None:
     citation = Path(".citations/philosophy/a.pdf")
     citation.parent.mkdir(parents=True, exist_ok=True)
     citation.write_bytes(source.read_bytes())
-    Path(".parses/philosophy/a.md").write_text(
+    Path("parses/philosophy/a.md").write_text(
         "SOURCE: original=sources/philosophy/a.pdf; converted=.citations/philosophy/a.pdf\n\n---Page: 1---\n\nx",
         encoding="utf-8",
     )
@@ -217,7 +217,7 @@ def _setup_pdf_source(source: Path, pages: int = 2) -> None:
     citation = Path(".citations") / source.relative_to("sources")
     citation.parent.mkdir(parents=True, exist_ok=True)
     citation.write_bytes(source.read_bytes())
-    Path(".parses/philosophy/a.md").write_text(
+    Path("parses/philosophy/a.md").write_text(
         f"SOURCE: original={source}; converted={citation}\n\n---Page: 1---\n\nx",
         encoding="utf-8",
     )

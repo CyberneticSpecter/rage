@@ -6,7 +6,7 @@ Local-first minimal CLI for Retrieval Augmented Generation (for AI agents and ma
 
 * Support all kinds of documents for RAG (pdfs, images, html, office extensions: doc, docx, pptx etc., text-like files: .md, txt, rts etc., calibre supported formats like epub, mobi, azw etc.,) (for full support see [here](src/rage/file_classify.py))
 * Parsing via [Myna-OCR](https://github.com/BevinV/myna-ocr) - PDF parsing based on a strong, lite neural OCR that can run on CPU. We generate markdown with pagination marker for citation.
-* Maintain a mirrored `.parses` directory of source files.
+* Maintain a mirrored `parses` directory of source files.
 * Enables search via [zg](https://github.com/zvec-ai/zvec-grep) and grep/fff and co.
 * Tools for agents to dynamically read page text/visualize page image (for garbled parses) and retrieve metadata (page, source file, citation path) from line ranges returned by `zg`.
 * Searchable PDF representation maintained (mirroring source file directory) for all raw documents, which can be used for visual citation via page number, document name, and quotes that agents can design.
@@ -66,7 +66,7 @@ However, liteparse itself does not insert or maintain page numbers when turning 
 * Lack of strong document parsing (e.g. just using pdfium/-like libra)
 
 - Sources live under `sources/`.
-- PDFs and images are OCR'd into page-marked Markdown under `.parses/`.
+- PDFs and images are OCR'd into page-marked Markdown under `parses/`.
 - Other formats are converted to PDF (or PNG) first so every source gets page-level treatment.
 - A searchable PDF copy is kept under `.citations/` so retrieved passages can be cited back to the exact page.
 - `zg` builds a local hybrid index over the parsed Markdown.
@@ -139,22 +139,24 @@ Set these environment variables as needed (`.env.example` shows the expected nam
 | `RAGE_CORES` | `8` | Number of OCR worker processes |
 | `RAGE_OCR_MODEL` | `~/.myna` | Directory containing the myna-ocr model (`det.onnx`) |
 
+Note: If you are in some sandbox like seabelt, you may need to set: QTWEBENGINE_DISABLE_SANDBOX=1 in the env.
+
 
 ### Agent Integration
 
 Agents can drive the local RAG directory from the shell:
 
 ```sh
-rag parse "sources/**"                 # convert + OCR sources into .parses/*.md
+rag parse "sources/**"                 # convert + OCR sources into parses/*.md
 rag index                              # build the local zg index
-rag retrieval-metadata --parse-file .parses/foo.md --line-start 10 --line-end 20
+rag retrieval-metadata --parse-file parses/foo.md --line-start 10 --line-end 20
 rag read-page --source-file sources/foo.pdf --page-no 3
 rag screenshot-page --source-file sources/foo.pdf --page-no 3
 rag screenshot-page --source-file sources/foo.pdf --page-no 3 --output-dir .screenshots
 rag inject-url --source-file sources/foo.pdf --url https://example.com/foo.pdf
 ```
 
-Use `zg` for the actual search over `.parses/`. `rag retrieval-metadata` maps a
+Use `zg` for the actual search over `parses/`. `rag retrieval-metadata` maps a
 result's line range to its source path, page range, citation path, and optional
 URL; `rag read-page` and `rag screenshot-page` let an agent inspect the relevant
 page without loading the whole document. `rag screenshot-page` saves
