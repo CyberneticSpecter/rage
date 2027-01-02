@@ -121,20 +121,18 @@ For citation, use citation markers such as [1], [2], and [3], and give the list 
 
 Use a reference format like:
 
-"""
     -[<citation_number>] [absolute source file path](file://<absolute path to citation-path>#page=<page number>); <url>; pg <page number>
          -<brief verbatim quotation that supports the cited portion>
          -<other quotes>
-"""
+
 (Use nested Markdown list formatting as above for references.)
 (`<url>` is only needed for web-downloaded documents; omit it otherwise. Use three slashes in `file:///` for an absolute Unix path.)
 
 Example citation:
 
-"""
-    -[1] [/home/rag/sources/philosophy/descartes.pdf](file:///home/rag/.citations/philosophy/descartes.pdf#page=2); http://descartes.com; pg 2
+   -[1] [/home/rag/sources/philosophy/descartes.pdf](file:///home/rag/.citations/philosophy/descartes.pdf#page=2); http://descartes.com; pg 2
          -"I think therefore I am"
-"""
+
 
 Note: `page` / `pg` refers to the 1-indexed parsed page number returned by `rag retrieval-metadata`, which may differ from the document's printed page number.
 

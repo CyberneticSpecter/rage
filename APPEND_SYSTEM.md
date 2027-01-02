@@ -63,11 +63,8 @@ Always cite your sources when getting information from a document or web search.
 For any document interacted with `rag` skill (e.g. with `rag` cli to parse and index documents), the citation format is different and specified in the `rag` skill itself.
 For any other document investigated without RAG - e.g. quick small web search pages or codes, use the following format:
 
-
-"""
     -[<citation_number>] <url> (or the absolute code path); 
          -<brief verbatim quotation that supports the cited portion>
          -<other quotes>
-"""
 
 Both RAG citations and non-RAG citations should be consolidated with the same citation marker format and the same final union list under `# References` at the end.
