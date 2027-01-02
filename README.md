@@ -5,9 +5,9 @@ Local-first minimal CLI for Retrieval Augmented Generation (for AI agents and ma
 ## What it offers
 
 * Support all kinds of documents for RAG (pdfs, images, html, office extensions: doc, docx, pptx etc., text-like files: .md, txt, rts etc., calibre supported formats like epub, mobi, azw etc.,) (for full support see [here](src/rage/file_classify.py))
-* Parsing via [Myna-OCR](https://github.com/BevinV/myna-ocr) - PDF parsing based on a strong, lite, neural OCR (uses pre-existing text-layer if available) that can run on CPU. We generate markdown with pagination marker for citation.
+* Parsing via [Myna-OCR](https://github.com/BevinV/myna-ocr) - which utilizes a strong, lite, neural OCR (uses pre-existing text-layer if available) that can run on CPU. We generate markdown with pagination marker for citation.
 * Maintain a mirrored `parses` directory of source files as markdown. Enables search on that directory via [zg](https://github.com/zvec-ai/zvec-grep), grep/fff and co.
-* Tools for agents to dynamically read page text/visualize page image (for garbled parses) and retrieve metadata (page, source file, citation path) from line ranges returned by `zg` or other bash tools.
+* Tools for agents to dynamically read page text/visualize page image (for garbled parses) and retrieve metadata (page, source file, citation path) from line ranges returned by `zg` or other bash tools (allowing [RLM](https://arxiv.org/abs/2512.24601) and agentic RAG)
 * Searchable PDF representation maintained (mirroring source file directory) for all raw documents, which can be used for visual citation via page number, document name, and quotes that agents can design.
 * [RAG skill](skills/rag) for agents on how to run this workflow.
 
@@ -51,105 +51,17 @@ To remove the burden of maintaining some side modification of pi-docparser which
 
 I also explored some UI solutions:
 
-* Openwebui: It's nice (albiet the UI can have some awkwardness and a couple of catches here and there) - highly customizable. In theory, I can still have all the desiredata with it by setting external service for parsing. But either way, it's inbuilt parsing is still pdfium/fitz based. I did add a tool for agents to visualize and summarize the content - effectively allowing OCR via sub-agent of sorts -- which works mostly but a bit ad hoc. Overall, I will probably still keep using Openwebui, but I do like the free flow use of coding agents in the terminal - so still wanted something that can integrate with terminal coding agents better like Pi. The other point is that pi-web-access (or its lean version) is pretty good. I set a fallback mechanism where it tries non api exa, then non api parallel-mcp as fallback, then keenable, ddgs etc. This works quite powerfully. OpenWebUI seems weaker on this aspect - there is no fallback mechanism or non-api based exa/parallel-mcp setup. I was also considering SearchXNG but it's also painful to setup and my local agent also warned of limitations of it from bot blocking/captchas that can arise with it. I did set up RustXNG and the experience was not so good. There is probably some config you can hack around, but that's another separate ordeal. Anecdotally, it did seem pi with web-access was able to find and research more niche but appropriate items more consistently than openwebui with ddgs+auto.
+* [**OpenWebUI**](https://openwebui.com/): It's nice (albiet the UI can have some awkwardness and a couple of catches here and there) - highly customizable. In theory, I can still have all the desiredata with it by setting external service for parsing and everything. But either way, it's inbuilt parsing is still pdfium/fitz-based. It's default supports are for Docling/MinerU group. The other pain point is that [pi-web-access](https://pi.dev/packages/pi-web-access) (or its [lean version](https://pi.dev/packages/@ssk_dev/pi-web-access-lean?name=pi-web)) is pretty good. I set a fallback mechanism where it tries free-tier exa, then non api parallel-mcp as fallback, then keenable, ddgs etc. This works quite well. OpenWebUI seems weaker on this aspect - there is no fallback mechanism or non-api based exa/parallel-mcp setup. I was also considering SearchXNG but it's also painful to setup and my local agent also warned of limitations of it from bot-blocking/captchas that can arise with it for API usage. There is probably some config you can hack around, but that's another separate ordeal. Anecdotally, it did seem pi with web-access was able to find and research more niche but appropriate items more consistently than openwebui with ddgs+auto.
 
-* Unsloth: I do like the direction it is moving. This seems very promising. But ultimately, it's less customizeable than openwebui. It's RAG also seemed more basic. For instance, on asking for a summary, it seemed to be relying on hybrid search with awkward queries - instead of navigating particular early pages for topical understanding. I even probed about it, and it seems it can use fitz in python code mode and do a lot of stuff, but it does not seem to be set up for a convenient access and the agent can be lazy. In openwebui the agent actually seemed to use more tools - including grep tools, visualization tool and the answer quality seemed a bit better (anecdotal/subjective). But otherwise, Unsloth is very strong as low-friction user-friendly app that just works out-of-the-box. 
+* [**Unsloth Desktop**](https://unsloth.ai/docs/desktop): I do like the direction it is moving. This seems very promising. But ultimately, it's less customizeable than openwebui. The parsing is still pdfium/fitz-style. It's RAG also seemed more basic. For instance, on asking for a summary, it seemed to be relying on hybrid search with awkward queries - instead of navigating particular early pages for topical understanding. I even probed about it, and it seems it can use fitz in python code mode and do a lot of stuff, but possibly because of lack of preset tools and recipes it mostly don't. In openwebui the agent actually seemed to use more tools - including grep tools, page visualization tool (built with tool-creation) and the answer quality seemed a bit better (anecdotal/subjective). But otherwise, Unsloth is very strong as low-friction user-friendly app that just works out-of-the-box. 
 
 Either way, I liked both of them, but neither left me completely satisfied.
 
-So, overall, I decided to just build a CLI myself to fill in these gaps.
+So, overall, I decided to just build a CLI myself to fill in some of the gaps.
 </details>
 
-## Usage Guide
-
-Let's say you have a directory `rag_dir`.
-All you need to do is keep files that you want to investigate under `rag_dir/sources/`.
-You can use any sub-directory structure inside `sources/`.
-
-That's it and you are ready to use the rag tool.
-
-Go to your rag directory with the `sources/` folder
-
-```bash
-cd rag_dir
-```
-
-Parse everything:
-
-```bash
-rag parse "sources/**"
-```
-
-(alternatively parse a subset of files using glob patterns - see `rag parse --help`)
-
-
-Once parsed, there will be a mirror of the source documents under `parses/` in the rag directory. Everything will be parsed as a "paginated" markdown (page numbered by a special marker). There will be also a `.citation/` folder (hidden) as a mirror of the source documents but as search-able pdfs (everything becomes pdf).
-
-
-Next run:
-
-```bash
-rag index
-```
-
-This will index your parsed files with `zg` making it ready to search.
-
-Then you can do any retrieval using `cd parses && zg <query>` or use other grep tools. 
-
-Rest of the tools are primarily for AI agents.
-
-Add the [rag skill](skills/rag/SKILL.md) to your favorite coding agent with access to `zg` and `rag` CLI (from this repo) and it should be good to go. The skill is also useful for humans for expanded understanding of the intended workflow.
-
-
-### Cleanup
-
-This section is primarily for humans (These clean up operations are better done with human deliberation and explicit intent rather than willy nilly by agents). In a RAG directory
-
-Use `rag-clean index-data` - to clean the existing zg index - if you need to update your vector index or rebuild them (`rag index`).
-
-## High Level Architecture:
-
-
-
-Instead of liteparse, I decided to use the newly released [myna-ocr](https://github.com/BevinV/myna-ocr) which is more lite and on a similar latency-tier which showing better benchmark performances. 
-
-Out of the box as a CLI it was still limited in some aspects: the markdown parses of pdf have no formal page marker or metadata to link back to the original source for citation. 
-
-There is a shortcut to this, which is just citing on the markdown itself -- which is effectively what NotebookLM (GeminiNotebook) and all its open-source brethens (OpenNotebook, Surfsense etc.) also do. But I am not a fan of these. Those parses are rarely perfect, and can be hard to read - and mapping them to my pdf reader is extra work. I know, it's a minor aesthetic problem, but it is a problem for me. 
-
-Either way, what myna-ocr do provide is some good programmatic API to 
-
-
-
-
-
-
-This repository, instead, considers a middle way - a solution like [liteparse](https://github.com/run-llama/liteparse.git) which is fast, and simple to setup. They are not SOTA but can be good enough for simple solution locally and theoretically should be better than standard pdfium-like solution.
-
-However, liteparse itself does not insert or maintain page numbers when turning pdf to markdown marking it hard to use for *citation* (e.g. getting the relevant page of the source document supporting a claim). Of course, the data is somewhere and one can do something to 
-
-
-
-* Lack of strong document parsing (e.g. just using pdfium/-like libra)
-
-- Sources live under `sources/`.
-- PDFs and images are OCR'd into page-marked Markdown under `parses/`.
-- Other formats are converted to PDF (or PNG) first so every source gets page-level treatment.
-- A searchable PDF copy is kept under `.citations/` so retrieved passages can be cited back to the exact page.
-- `zg` builds a local hybrid index over the parsed Markdown.
-- Agents can use `rag retrieval-metadata`, `rag read-page`, and `rag screenshot-page` to inspect and cite passages.
-
-The index, converted artifacts, and citations stay local, inspectable, and reproducible.
 
 ## Setup
-
-### Install
-
-```sh
-git clone 
-cd 
-uv tool install .
-```
 
 ### Pre-requisites
 
@@ -196,11 +108,47 @@ npm install -g @context-dot-dev/blood-browser
 | Calibre | 9.17.0 |
 | blood-browser | 0.1.10 |
 
-NOTE: This project relies on myna-ocr which depends on 
+NOTE: This project relies on myna-ocr which depends on pythin 3.14 or less for ONNX as of writing this.
 
-### Environmental Configurations
+### Install
 
-Set these environment variables as needed (`.env.example` shows the expected names and defaults):
+Make sure you have git and uv. Then:
+
+```sh
+git clone https://github.com/CyberneticSpecter/rage.git
+cd rage
+uv tool install .
+```
+
+### Configurations
+
+**Zvec-Grep (zg) Configurations**
+Setup up `zg` as you would like. For instance set your [desired default embedding](https://zvec.org/en/docs/zvec-grep/embedding-models/#defaults-and-overrides):
+
+```bash
+zg --config model set local/embeddinggemma-300m --default
+```
+
+A future update to `zg` may also release support to use custom connections/endpoint for embeddings (based on PRs merged). But not supported in the release version as of writing this.
+
+You can also set your environment variable `export ZVEC_GREP_EMBEDDING_CONCURRENCY=4` for embedding concurrency (default 1, I use 4).
+
+In my personal experience on a mac M5, some models are unreasonably slow like `gte-moderbert-base/qwen-embedding-0.6b` when indexing. It's most likely some optimization issue in zg - because otherwise similar class of models work better with omlx or llama.cpp in OpenWebUI/Unsloth. `nomic-embed-text-v1.5` and `embeddinggemma-300m` were more tolerable in terms of latency. But if you want the fastest indexing speed, you would want the potion models or bekko-256 model.
+
+**Myna-OCR Configurations**
+This repo uses myna-ocr and this requires a model download.
+
+This can be done with:
+
+```
+hf download greasebird/myna-ocr --local-dir ~/.myna
+```
+
+This assumes you have `hf` installed. If not, do `pip install huggingface-hub` beforehand.
+
+**RAGE Configurations**
+These are the environment configurations for this repo. 
+Set these environment variables as needed (`.env.example` shows the expected names and defaults)
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -208,18 +156,77 @@ Set these environment variables as needed (`.env.example` shows the expected nam
 | `RAGE_CORES` | `8` | Number of OCR worker processes |
 | `RAGE_OCR_MODEL` | `~/.myna` | Directory containing the myna-ocr model (`det.onnx`) |
 
-Note: If you are in some sandbox like seabelt, you may need to set: QTWEBENGINE_DISABLE_SANDBOX=1 in the env.
+`RAGE_OCR_MODEL` should be where you are storing the myna-ocr model - same as `--local-dir` during `hf download`.
+
+NOTE: If you are in some sandbox like seabelt and need calibre conversions (for epub/mobi etc.), you may need to set: `QTWEBENGINE_DISABLE_SANDBOX=1` in the env.
+
+
+## Usage Guide
+
+The idea of use is similar to the idea of "folder" creation or "project" creation in Unsloth/OpenWebUI.
+There you can create folders and add files to them that serve as the RAG knowledge base.
+
+You need to do the same for this tool, but instead of a separate UI, the RAG folders are just ordinary folders in your filesystem.
+
+Let's say you have an ordinary folder `rag_dir`.
+All you need to do is keep files that you want to investigate under `rag_dir/sources/`.
+You can use any sub-directory structure inside `sources/` (like `rag_dir/philosophy/descartes.pdf`, `rag_dir/ai/attention-is-all-you-need.pdf`).
+
+That's it and you are ready to use the rag tool.
+
+Now go inside the `rag_dir` from your terminal:
+
+```bash
+cd rag_dir
+```
+
+Parse everything:
+
+```bash
+rag parse "sources/**"
+```
+
+(alternatively, parse a subset of files using different glob patterns - see `rag parse --help`)
+
+Once parsed, there will be a mirror of the source documents under `parses/` in the rag directory. Everything will be parsed as a "paginated" markdown (page numbered by a special marker). There will be also a `.citation/` folder (hidden) as a mirror of the source documents but as search-able pdfs (everything becomes pdf --- and you can use this as a side-utility as well if you want to convert a bunch of stuff into pdf).
+
+You can also check the parse status with:
+
+```bash
+rag parse-status "sources/**"
+```
+
+When parsing is done, prepare index (which make the parsing search-ready):
+
+```bash
+rag index
+```
+
+This will index your parsed files with `zg` making it ready to search.
+
+Then you can do any retrieval on `parses/` directory using `cd parses && zg <query>` or use other grep tools. 
+See [here](https://zvec.org/en/docs/zvec-grep/search/) for the guide on using `zg`
+
+With this you already can have the tool to search across multiple documents in different format in the terminal.
+There are more tools; check: `rag --help` but they start to become more relevant for an AI agent.
+
 
 ### Agent Integration
 
 Add the [rag skill](skills/rag/SKILL.md) for your favorite agent and provide it access to this CLI and zg.
-Also recommended:
-* Keep sub-agents tool available (e.g. pi-lean-sub-agent for pi)
-* Keep some fff-search tool (e.g pi-fff) (for typo-resistant grepseek)
-* Keep web-access (e.g. pi-lean-web-access) for combining RAG with web search - allowing RAG on web-downloaded documents dynamically.
+That's all for agent integration to start working.
 
+I am primarily using [Pi](https://pi.dev/) as the coding agent.
+
+**Recommendations**
+* Keep sub-agents tool available to the agents (e.g. [pi-lean-subagent](https://github.com/awesamarth/pi-lean-subagents) for pi) as some instructions in the skill suggests using it.
+* (Less important) Keep some fff-search tool (e.g [pi-fff](https://pi.dev/packages/@ff-labs/pi-fff)) (for typo-resistant grepseek style exploration)
+* Keep web-access (e.g. [pi-web-access-lean](https://pi.dev/packages/@ssk_dev/pi-web-access-lean?name=pi-web)) for combining RAG with web search - allowing RAG on web-downloaded documents on demand.
+* Read [rag skill](skills/rag/SKILL.md) yourself too; to better understand the agent workflow, and adjust instructions for your custom need.
 But ultimately it's upto you. 
-Ultimately, it's also recommended to modify the SKILL.md based on your custom need (for example it suggests a few things about sub-agents/fff/web-access - which you can remove if you don't use them).
+Ultimately, it's also recommended to modify the [SKILL.md](skills/rag/SKILL.md) based on your custom need (for example it suggests a few things about sub-agents/fff/web-access - which you can remove if you don't use them).
+
+For transparency, I am also sharing a modified version of my [APPEND_SYSTEM.md](APPEND_SYSTEM.md) prompt (which also adds some emphasis on when to use RAG) that I use for Pi. You can modify it for your own need.
 
 ### The Agent Workflow at a Glance
 
@@ -227,42 +234,87 @@ Agents can drive the local RAG directory from the shell:
 
 ```sh
 rag parse "sources/**"                 # convert + OCR sources into parses/*.md
+rag parse-status                       # Follow up on parsing status
+rag inject-url --source-file sources/foo.pdf --url https://example.com/foo.pdf  # To add url metadata if download from web.
 rag index                              # build the local zg index
-rag retrieval-metadata --parse-file parses/foo.md --line-start 10 --line-end 20
-rag read-page --source-file sources/foo.pdf --page-no 3
-rag screenshot-page --source-file sources/foo.pdf --page-no 3
-rag screenshot-page --source-file sources/foo.pdf --page-no 3 --output-dir .screenshots
-rag inject-url --source-file sources/foo.pdf --url https://example.com/foo.pdf
+rag index-status                       # Follow up on index-status
+cd parses && zg <query> --limit=10     # hybrid search to get parsed file names, relevant line ranges
+                                       # (other search can be also used - fff/rg)
+rag retrieval-metadata --parse-file parses/foo.md --line-start 10 --line-end 20 # get page no., citation paths, url etc.
+rag read-page --source-file sources/foo.pdf --page-no 3 # read specific page
+rag screenshot-page --source-file sources/foo.pdf --page-no 3 # screenshot specific page (allows the agent to "see" when a parsing is garbled)
 ```
 
-Use `zg` for the actual search over `parses/`. `rag retrieval-metadata` maps a
-result's line range to its source path, page range, citation path, and optional
-URL; `rag read-page` and `rag screenshot-page` let an agent inspect the relevant
-page without loading the whole document. `rag screenshot-page` saves
-`{stem}_p{page_no}.png` (e.g. `foo_p3.png`) under `--output-dir`, defaulting to
-`<tempdir>/rag-screenshots` (honouring `$TMPDIR`), and echoes the absolute path
-so an agent can read the image directly.
+Since the parses are markdown files, the agent can also use filesystem tools and [RLM](https://arxiv.org/abs/2512.24601) capabilities in codemode and with subagents.
 
-## Development
+### Answer Citations
+Citations are generated based on the format specified in the [skill](skills/rag/SKILL.md). You can update there based on which citation format you need. 
 
-Requires [uv](https://docs.astral.sh/uv/) (it manages the `.venv`,
-dependencies, and lockfile — no separate `venv`/`pip` setup needed).
+### Cleanup CLI
+This section is primarily for humans (these clean up operations are better done with human deliberation and explicit intent rather than willy nilly by agents). 
 
-```sh
-make setup    # uv sync + pre-commit hooks
-make test     # pytest with coverage
-make lint     # ruff check
-make typecheck # pyright (strict)
-make all      # lint + typecheck + test
-make build    # sdist + wheel into dist/
+In a RAG directory, you can clean up the existing zg vector index with:
+
+```bash
+rag-clean index-data
 ```
 
-## Publishing
+You need to do this, if you need to update your vector index or rebuild them (`rag index`) for a new embedding model.
 
-```sh
-UV_PUBLISH_TOKEN=<pypi-token> make publish       # PyPI
-UV_PUBLISH_TOKEN=<testpypi-token> make publish-test  # TestPyPI
+If you want to clean up the current parsed documents and other intermediate parsing artifacts and citation data, use:
+
+```bash
+rag-clean parse-data
 ```
+This still keeps your original source files (under `sources/`) as it is, but cleans up any parsing-associated data.
+This would also delete the zg vector index. 
 
-Bump `__version__` in `src/rage/__init__.py` (the single source of truth;
-`pyproject.toml` reads it via hatchling) before releasing.
+### Cautions
+1. Avoid base file name collisions in `sources/`. Two files with the same basename in the same directory with different extensions will create undesired side-effect. 
+2. `rag parse` uses the earlier parses as cache. So when you add a new file, it will only parse the new file not the old ones even if they matches your glob. If you can to update the older parse, you can use `rag-clean parse-data`. 
+2. Be careful with extension-sensitive globs like "sources/philosophy/*.pdf" during parsing. This is because all documents become markdown in `parses/`. So to have a counterpart glob during `zg search` you will need to do something like `-g "philosophy/*.md"` with `cd parse && zg <query>`. But since even epub, docx and others will also be .md this will capture more than just the pdf. So if your target is to "search only documents that were originally pdfs in a directory", this is currently not possible as cleanly. 
+
+## Under the Hood
+<details>
+<summary>Technical Design</summary>
+### During `rag parse`
+1. Every documents get converted to PDF or image files (via either calibre, blood-browser, pillow, or libre-office based on file type). New converted files are kept in `.conversions/`. 
+2. Every pdf and image files from `sources/` and `.conversions` get parsed by [myna-ocr](https://github.com/BevinV/myna-ocr) (which supports primarily pdf and images). This repo postprocesses the output to create "paginated" markdown (using ---Page: X--- delimiters) where page corresponds to the pdf. Also for every parsing an output searchable pdf is also created and kept under `.citations/`. The parsed markdown themselves are kept under `parses/`. Each directory mirrors the sub-path within `sources/`. Source metadata is also injected into the parses so that they can be fetched later when search on the parses.
+
+### During `rag index`
+1. All stale `parses` and `.citations/` data (with no `sources/` correspondent), get deleted.
+2. `.conversions` get deleted as they should not be needed after this stage. 
+3. Uses `zg --index` on the remaining `parses` directory.
+
+### Metadata Retrieval
+1. `zg` can return the relevant parsed files and line range. Based on the pagination marker in the markdown we can get the page numbers and based on the injected source data during parsing, we can get source file info as well. This is done by `rag retrieval-metadata`.
+2. `rag read-page` finds the mirrored parsed markdown file of a requested source file, and seeks out the content under specified page in that markdown.
+3. `rag screenshot-page` uses the `.citations/` mirrored pdf file (that all parsed documents have) to get the page image (using pypdfium2) of the requested page and puts into a tmp directory by default (providing the pathname as output so tha the agent can read the image with its read tool).
+
+### Questions
+
+**Q1: Why myna-ocr?**
+
+A: It's ideal for a local-first tool. It is a middle-ground between more resource-extensive tools like Docling/MinerU and layout-agnostic parsing with pdfium/fitz/markitdown (when it comes to pdf) with less sensitivity to equations/tables. This is similar to `liteparse` but shows more promise in benchmarks than with `liteparse+OCRia Nano 1.5`.
+
+**Q2: Why turn *literally* everything to pdf in the end?**
+
+Partly this follows the same strategy of `liteparse` which too turns most documents like docx/pptx with pdf - then uses the same downstream operations. However, there is less justification when the input is itself markdown/txt. Turning them into pdf (with Pandoc+typst) and then parsing them back to markdown is insane. I still chose to be insane for one reason. Having a uniform citation visualization + pagination system. PDF comes with pagination that allows more structured exploration for agents and also for citations provide a "jumpt to page" ability (especially in absence of use of byte range or bounding boxes for citation which requires more plumbing). I was thinking about building off from this a citation visualization hack of some sort - which would then only require maintaining a pdf browser and programmtic connection to it whenever a citation is clicked. Primarily for this potential simplification, I made some of these insane choices. 
+
+## Limitation:
+1. Given that this is only a CLI tool agnostic to any particular agent interface, the citation useability is limited. In `herdr` it should still generate clickable citation links (`ctrl+left click`) but it would, at best, open the cited pdf representation in your default pdf viewer. It may not jump into the relevant page and you would manually need to do that by reading the citation description. 
+2. The tool keeps a lot of mirrored copy of the same file. Example, one source epub can become a converted pdf in `.conversions` and then also a searchable pdf in `.citations` and then a markdown parse in `parses`. `.conversions` will get cleaned up during indexing, but still it can at least 2x at your storage.  
+3. It is designed to be local first and mainly for around 1-20 documents RAG. The skill specifies using generous timeout - around 30 minutes. You may need more for large scale jobs. For more large scale, you can still pre-index your RAG folder manually (with `rag parse` and `rag index`) - and then give it to the agent to be more efficient and not be bit by timeout issues with agent tools. WARNING: `zg` (as of writing this) have no checkpointing/caching if an index is broken midway.
+
+## AI use Disclosure
+Some local AI like `deepseek flash 4.1 1214`, `Hy4.1 flash`, and `Muse Glimmer 1.5` were used with Pi as assistance.
+The primary coding and setup were done mostly manually. Lots of manual refactoring too for AI choices I did not like.
+Most of AI suggestions were reviewed manually and done in a very controlled fashion with a tight lease. 
+Limitation: tests were mostly random stuff that AI generated and I didn't bother too much with it. But did a bunch of sanity tests locally both as a human and also via AI agents with the RAG skill.
+
+## Credits
+* Myna-OCR for the parsing foundation and other helper codes for page rendering/searchable pdf creation.
+* zg for search CLI.
+* All the conversion supporting tools (Pandoc+typst, Calibre, LibreOffice, blood-browser).
+* pi-docparser/liteparse for design inspirations.
+* Local models + Pi (`deepseek flash 4.1 1214`, `Hy4.1 flash`, and `Muse Glimmer 1.5`)for their coding assistance.
